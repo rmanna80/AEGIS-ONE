@@ -19,6 +19,10 @@ dependencies = [
     "mavsdk-grpc>=4.0,<5",
     # Ed25519 signatures on incident packages (device identity).
     "cryptography>=42",
+    # FastAPI 0.165 passes get_logger()'s version by position; opentelemetry-api 1.46.0
+    # made it keyword-only, which breaks every request (found by CI, 2026-12-04).
+    # Remove once a FastAPI release calls it by keyword.
+    "opentelemetry-api<1.46",
 ]
 
 [project.optional-dependencies]
