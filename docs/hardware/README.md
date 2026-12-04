@@ -103,6 +103,7 @@ Topology tested: backend on the Pi, PX4 SITL on a PC, MAVLink over the LAN.
 | Detector settings compared in flight (2 threads uncapped, 4 threads, 2 threads capped at 2 frames/s) | CPU 92% / 99.5% / 78%; frames detected 2.6 / 2.0 / 2.0 per second; longest gap in fresh vehicle data 205 / 505 / 202 ms | `edge_measure.py`, 2026-11-15, one run each; details in `docs/raspberry-pi/README.md` |
 | Network round trip Pi to PC | 4.8 ms median, 16 ms p95 (rises to 139 ms when the Pi's CPU is saturated) | same |
 | Webcam | Agreed to 640×480 MJPG at 30 frames/s; delivered 7.6 to 15 | backend log, same runs |
+| No camera (baseline) vs camera capped at 2 frames/s with ONNX Runtime spinning off | CPU 37% vs 78%; detection 377 ms; fresh-data gap 200 / 203 ms; round trip 5.0 ms both | `edge_measure.py`, 2026-12-04, one run each |
 | Firewall rule after enabling the boot service | Present; service enabled (not yet checked across a reboot) | `lock_mavsdk_port.sh --status` |
 
 Reading those numbers:
@@ -125,8 +126,8 @@ Reading those numbers:
 
 | Item | Why it matters |
 | --- | --- |
-| Where the CPU goes when the detector is capped (about half is unaccounted for) | Needs a run without the camera |
-| ONNX Runtime spinning off, on the Pi | Measured only on the development machine (a third less detector CPU) |
+| What makes up the 37% the Pi uses without a camera | Needs a run with the per-process breakdown |
+| ONNX Runtime spinning on vs off on the Pi, same day | One run each, three weeks apart: no CPU difference, slower detection with it off |
 | Depth mapping in flight (Demo 4) | Needs Gazebo on the PC streaming depth to the Pi |
 | Temperature over a long run, in an enclosure, without a fan | The benchmark lasted about a minute |
 | Demos 5 and 6, the TRUST scenarios, incident capture | Not run on the Pi |

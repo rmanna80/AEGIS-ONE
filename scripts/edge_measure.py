@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import platform
 import re
 import shutil
@@ -56,6 +57,42 @@ def cpu_times() -> tuple[int, int] | None:
         return None
     idle = fields[3] + (fields[4] if len(fields) > 4 else 0)
     return sum(fields), idle
+
+
+def process_ticks() -> dict[int, tuple[str, int]]:
+    """CPU time used so far by every process: pid -> (what it is, clock ticks)."""
+    out: dict[int, tuple[str, int]] = {}
+    for folder in Path("/proc").iterdir():
+        if not folder.name.isdigit():
+            continue
+        try:
+            stat = (folder / "stat").read_text()
+            cmdline = (
+                (folder / "cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace")
+            )
+        except OSError:
+            continue
+        name = stat[stat.index("(") + 1 : stat.rindex(")")]
+        fields = stat[stat.rindex(")") + 2 :].split()  # from field 3 (state) on
+        out[int(folder.name)] = (describe(name, cmdline), int(fields[11]) + int(fields[12]))
+    return out
+
+
+def describe(name: str, cmdline: str) -> str:
+    """A readable label for a process, grouping the ones that belong together."""
+    for needle, label in (
+        ("uvicorn", "AEGIS backend"),
+        ("aegis.api", "AEGIS backend"),
+        ("mavsdk_server", "MAVSDK server"),
+        ("edge_measure", "this measurement script"),
+        ("demo", "demo script"),
+        ("chromium", "web browser (dashboard?)"),
+        ("firefox", "web browser (dashboard?)"),
+        ("px4", "PX4 simulator"),
+    ):
+        if needle in cmdline or needle in name:
+            return label
+    return name
 
 
 def memory_available_mb() -> float | None:
@@ -158,6 +195,8 @@ def main() -> int:
     connected_samples = samples = 0
     provenances: set[str] = set()
     previous_cpu = cpu_times()
+    first_cpu = previous_cpu
+    first_ticks = process_ticks()
     last_vehicle_time: float | None = None
     last_fresh_at: float | None = None
     perception_on: bool | None = None
@@ -240,6 +279,22 @@ def main() -> int:
         time.sleep(max(0.0, 0.1 - (time.monotonic() - tick)))
 
     duration = time.monotonic() - started
+    last_ticks, last_cpu = process_ticks(), cpu_times()
+    hz = os.sysconf("SC_CLK_TCK")
+    cores = os.cpu_count() or 1
+    by_label: dict[str, float] = {}
+    for pid, (label, ticks) in last_ticks.items():
+        before = first_ticks.get(pid)
+        used = ticks - before[1] if before is not None and before[0] == label else ticks
+        by_label[label] = by_label.get(label, 0.0) + used
+    every = {label: 100.0 * used / hz / duration / cores for label, used in by_label.items()}
+    shares = {label: share for label, share in every.items() if share >= 0.1}
+    total_share = None
+    if first_cpu and last_cpu and last_cpu[0] > first_cpu[0]:
+        total, idle = last_cpu[0] - first_cpu[0], last_cpu[1] - first_cpu[1]
+        total_share = 100.0 * (1.0 - idle / total)
+    top = sorted(shares.items(), key=lambda item: -item[1])[:8]
+    accounted = sum(shares.values())
     if pinger is not None:
         pinger.stop()
         series["ping_ms"] = list(pinger.results)
@@ -317,6 +372,15 @@ def main() -> int:
         "inference_latency_ms_p95": summary(series["inference_ms_p95"], "ms")
         if series["inference_ms_p95"]
         else unavailable("perception is off or idle"),
+        "cpu_by_process": {
+            "available": bool(top),
+            "unit": "% of all cores, averaged over the run",
+            "top": [{"process": label, "percent": round(share, 1)} for label, share in top],
+            "all_processes_percent": round(accounted, 1),
+            "whole_computer_percent": None if total_share is None else round(total_share, 1),
+            "note": "Processes that ended before the run did are not counted; the difference "
+            "to the whole computer is the kernel, interrupts and those processes.",
+        },
         "one_way_vehicle_to_computer_delay": unavailable(
             "needs clocks synchronised better than the delay; not attempted"
         ),
@@ -357,6 +421,10 @@ def main() -> int:
     for name, value in results.items():
         if isinstance(value, list):
             print(f"  {name:36s} {', '.join(value) or 'none'}")
+        elif name == "cpu_by_process":
+            print(f"  {name:36s} (% of all cores, whole run)")
+            for row in value["top"]:
+                print(f"      {row['percent']:5.1f}  {row['process']}")
         elif name == "camera_frames_not_processed":
             if value["available"]:
                 share = 100 * value["frames"] / max(1, value["of"])

@@ -478,6 +478,10 @@ no alerts):
 | Longest gap in fresh vehicle data | 205 ms | 505 ms | 202 ms |
 | Round trip Pi to PC, median | 4.8 ms | 139 ms | 11.2 ms |
 
+On 2026-12-04: no camera, 37% CPU; camera capped at 2 frames/s with spinning off, 78% CPU
+and 377 ms per detection (vs 231 ms with spinning on, three weeks earlier). Both flights
+passed with no alerts.
+
 ONNX Runtime spinning, on the development machine at 2 frames/s, two runs each: 33-34% of
 one core with spinning, 22% without; detection 70-73 ms vs 65-70 ms. Now off by default.
 

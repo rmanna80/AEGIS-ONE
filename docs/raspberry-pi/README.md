@@ -249,6 +249,18 @@ run, 90 s of measurement each (2026-11-15). One run per setting.
 | Round trip Pi to PC (median) | 4.8 ms | 139 ms | 11.2 ms |
 | Webcam frames delivered per second (median) | 7.6 | 15.0 | 7.6 |
 
+Two more runs on 2026-12-04, three weeks later:
+
+| | D: no camera | E: camera, `AEGIS_DETECTOR_MAX_FPS=2`, ONNX Runtime spinning off |
+| --- | --- | --- |
+| CPU, all 4 cores (median) | 37% | 78% |
+| Temperature (max) | 52.4 °C | 59.0 °C |
+| Frames detected per second | none | 2.0 |
+| Detection time per frame (median) | none | 377 ms |
+| Fresh vehicle data, longest gap | 200 ms | 203 ms |
+| Round trip Pi to PC (median) | 5.0 ms | 5.0 ms |
+| Webcam frames delivered per second (median) | none | 9.0 |
+
 No run raised an alert or showed throttling. What follows from them:
 
 - **Four detector threads made things worse.** No more frames were detected, the CPU
@@ -258,11 +270,15 @@ No run raised an alert or showed throttling. What follows from them:
 - **Capping the detector at 2 frames per second freed about 14 points of CPU** for 23%
   fewer detections, ran 3 °C cooler, and each detection was quicker. `setup_pi.sh` now
   writes `AEGIS_DETECTOR_MAX_FPS=2` into a new `.env`; add it to yours by hand.
-- **Even capped, the Pi sat at 78%.** Inference at 2 frames per second accounts for
-  roughly a quarter of the processor, so something else is using about half: candidates
-  are ONNX Runtime threads spinning between frames (now off by default), decoding every
-  webcam frame, the dashboard if it is open on the Pi itself, and the MAVSDK server. A
-  run without the camera is needed to tell.
+- **Without the camera the Pi still sits at 37%** (run D). The camera and the capped
+  detector add the other 41 points, which roughly matches two detections a second at the
+  measured times. What makes up the 37% is the open question: on the development machine
+  the backend and MAVSDK server together use about 6% of two cores. `edge_measure.py`
+  now lists CPU by process to answer it.
+- **Turning ONNX Runtime spinning off did not help on the Pi.** CPU was the same as with
+  it on (78%), and detections took 377 ms instead of 231 ms. That is the opposite of the
+  development machine (a third less CPU, no slower). C and E were three weeks apart, so a
+  same-day comparison is still needed before choosing the default.
 - **The webcam agreed to 30 frames per second but delivered 7.6 to 15.** It was not CPU:
   the fastest delivery came in the busiest run. Webcams commonly lower their rate in dim
   light; that is not confirmed here.
