@@ -169,3 +169,38 @@ def test_vehicle_clock_reset_restarts_the_estimate() -> None:
     feed_clock(adapter, 1000.0, factor=1.0, seconds=3.0)
     adapter._note_vehicle_clock(1004.0, 1.0)  # autopilot rebooted: clock went backwards
     assert adapter.real_time_factor is None
+
+
+async def test_battery_rate_is_requested_once_after_attestation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Battery data at 2 Hz instead of PX4's 0.5 Hz, asked for only after the autopilot
+    has proved it is a simulator, and once per attestation (not on every re-check)."""
+    import asyncio
+
+    from aegis.adapters import px4_sitl
+
+    adapter, autopilot = adapter_for(SIH)
+    rates: list[float] = []
+
+    async def set_rate_battery(hz: float) -> None:
+        assert adapter.attested  # never before the simulator check has passed
+        rates.append(hz)
+
+    adapter._system = SimpleNamespace(
+        param=autopilot, telemetry=SimpleNamespace(set_rate_battery=set_rate_battery)
+    )
+    adapter._connected = lambda: True  # type: ignore[method-assign]
+    loops = 0
+
+    async def fake_sleep(_: float) -> None:
+        nonlocal loops
+        loops += 1
+        if loops > 5:
+            raise asyncio.CancelledError
+
+    monkeypatch.setattr(px4_sitl.asyncio, "sleep", fake_sleep)
+    monkeypatch.setattr(px4_sitl, "ATTESTATION_RECHECK_S", 0.0)  # re-check every pass
+    with pytest.raises(asyncio.CancelledError):
+        await adapter._keep_attested()
+    assert rates == [px4_sitl.BATTERY_RATE_HZ]

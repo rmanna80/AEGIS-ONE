@@ -94,6 +94,8 @@ class NotAttestedError(RuntimeError):
     """Raised when a command is attempted before the simulator check has passed."""
 
 
+BATTERY_RATE_HZ = 2.0  # requested battery telemetry rate (PX4's default here is 0.5 Hz)
+
 # Why PX4 may refuse a failure injection (MAVSDK FailureResult names).
 AUTOPILOT_REFUSALS = {
     "DISABLED": "PX4 refused: failure injection is disabled on the autopilot "
@@ -380,8 +382,25 @@ class PX4SITLAdapter:
                 continue
             due = time.monotonic() - last_check > ATTESTATION_RECHECK_S
             if not self.attested or due:
+                was_attested = self.attested
                 await self._attest_simulator()
                 last_check = time.monotonic()
+                if self.attested and not was_attested:
+                    await self._request_rates()
+
+    async def _request_rates(self) -> None:
+        """Ask the (attested, simulated) autopilot for battery data at BATTERY_RATE_HZ.
+
+        PX4 sends BATTERY_STATUS at 0.5 Hz on this link by default, which alone made a
+        critical battery take up to 2 s longer to reach the operator (measured by the
+        autopilot-battery-failsafe scenario, December 2026). Only sent after attestation,
+        like every other request to the autopilot; it changes a telemetry rate, nothing
+        about how the vehicle flies."""
+        try:
+            await self._system.telemetry.set_rate_battery(BATTERY_RATE_HZ)
+            log.info("Requested battery telemetry at %.0f Hz", BATTERY_RATE_HZ)
+        except Exception as exc:
+            log.warning("Could not set the battery telemetry rate: %s", exc)
 
     async def _read_int(self, name: str) -> int:
         value = await asyncio.wait_for(self._system.param.get_param_int(name), timeout=5.0)
