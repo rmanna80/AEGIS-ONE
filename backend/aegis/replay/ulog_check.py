@@ -118,6 +118,15 @@ def _release(value: int) -> str:
     return f"v{major}.{minor}.{patch}{suffix}"
 
 
+def normalise_text(text: str) -> str:
+    """A status text as both sides carry it: PX4's log adds a "[module] " prefix and a
+    trailing tab that the MAVLink status text does not have."""
+    text = text.strip()
+    if text.startswith("[") and "] " in text:
+        text = text.split("] ", 1)[1]
+    return text.strip()
+
+
 def load_recording(path: Path) -> RecordingTrack:
     """Read the states of one vehicle's flight.jsonl. If the autopilot restarted during
     the recording (its boot clock went backwards), the longest stretch is kept."""
@@ -173,9 +182,9 @@ def load_ulog(path: Path) -> LogTrack:
     pos, status = topics["vehicle_global_position"], topics["vehicle_status"]
     info = log.msg_info_dict
     messages = [
-        (m.timestamp / 1e6, m.log_level_str(), m.message)
+        (m.timestamp / 1e6, m.log_level_str(), normalise_text(m.message))
         for m in log.logged_messages
-        if m.log_level <= 4  # EMERGENCY..WARNING
+        if m.log_level <= ord("4")  # ULog levels are ASCII digits: '0' EMERGENCY .. '4' WARNING
     ]
     release = info.get("ver_sw_release")
     return LogTrack(
@@ -358,8 +367,8 @@ def compare_messages(rec: RecordingTrack, log: LogTrack) -> dict[str, Any]:
             "note": "This recording holds no autopilot messages (AEGIS recordings made "
             "before December 2026 kept them in memory only).",
         }
-    recorded = {text.strip() for _, _, text in rec.messages}
-    found = [m for m in in_view if m["text"].strip() in recorded]
+    recorded = {normalise_text(text) for _, _, text in rec.messages}
+    found = [m for m in in_view if normalise_text(m["text"]) in recorded]
     return {
         "status": "COMPARED",
         "log_warnings_in_view": len(in_view),

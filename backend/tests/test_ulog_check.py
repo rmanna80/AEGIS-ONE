@@ -20,6 +20,7 @@ from aegis.replay.ulog_check import (
     find_logs,
     load_recording,
     log_start_utc,
+    normalise_text,
 )
 
 pytest.importorskip("pyulog")
@@ -166,6 +167,8 @@ def test_recording_loader_keeps_the_longest_boot(tmp_path: Path) -> None:
 
 
 def test_helpers(tmp_path: Path) -> None:
+    assert normalise_text("[failsafe] Failsafe activated\t") == "Failsafe activated"
+    assert normalise_text("Low battery") == "Low battery"
     assert _release(0x011100FF) == "v1.17.0"
     assert _release(0x01120001).startswith("v1.18.0 (pre-release")
     folder = tmp_path / "2026-12-21"
