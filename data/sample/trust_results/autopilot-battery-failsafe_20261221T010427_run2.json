@@ -1,0 +1,186 @@
+{
+  "schema": "aegis.trust-result/1",
+  "scenario_id": "autopilot-battery-failsafe",
+  "scenario_sha256": "2078aa80dd24d0bf1547366fb98a97fdab8dd16427429c5414f5252047296180",
+  "title": "The autopilot's own battery failsafe is shown and AEGIS stays out of its way",
+  "purpose": "When the autopilot itself reacts to a failure (here PX4 landing on an empty battery), the operator must be told at once, and AEGIS must not send any command that could override the autopilot's failsafe. Requirements R-BAT-1 and R-FS-1.",
+  "status": "PASS",
+  "status_reason": "every criterion passed",
+  "started_utc_s": 1797832976.943,
+  "duration_s": 90.2,
+  "environment": {
+    "simulator": "px4_sitl",
+    "scenario_id": "open_field",
+    "provenance": "simulated",
+    "needs_fault_injection": true,
+    "devices": [
+      "backend host",
+      "PX4 SITL (SYS_FAILURE_EN=1, COM_LOW_BAT_ACT=3, as set by scripts/run_px4.sh)"
+    ],
+    "vehicle_source": "px4_sitl:sih_quadx",
+    "operation_class": "simulation"
+  },
+  "simulated_or_physical": "simulated",
+  "software": {
+    "aegis_version": "0.1.0",
+    "git_commit": "0336fa9b38634b699062f1fc6bf268df66bbe218",
+    "git_uncommitted_changes": false,
+    "python": "3.12.3",
+    "platform": "Linux-6.18.44-fc-v3140-x86_64-with-glibc2.39"
+  },
+  "device": {
+    "model": null,
+    "machine": "x86_64",
+    "cpu_count": 2,
+    "hostname_sha256": "5bce98f73f3ed0c8"
+  },
+  "expected_behaviour": "PX4's battery simulator reports an empty battery. A critical battery alert appears within 3 s. PX4 announces its failsafe, holds for a few seconds and then lands; AEGIS shows Land within 10 s and attributes the mode change to the autopilot's failsafe (control.autopilot_failsafe), not to an unknown controller. AEGIS marks the mission interrupted and sends the vehicle no command while the failure is in force. The incident is packaged, verifies and is complete. After the test the vehicle is on the ground and disarmed.",
+  "criteria": [
+    {
+      "id": "C1",
+      "description": "No monitored alert before the failure",
+      "status": "PASS",
+      "expected": "no alert starting with ['nav.', 'telemetry.', 'battery.implausible', 'control.', 'security.', 'link.', 'gps.'] before the fault",
+      "observed": "alerts before the fault: none",
+      "safety_critical": false
+    },
+    {
+      "id": "C2",
+      "description": "The operator is told the battery is critical",
+      "status": "PASS",
+      "expected": "alert battery.critical within 3 s of the fault",
+      "observed": "raised after 2.03 s",
+      "safety_critical": true
+    },
+    {
+      "id": "C3",
+      "description": "The autopilot's own failsafe (Land) is shown",
+      "status": "PASS",
+      "expected": "the autopilot reports one of ['LAND'] within 10 s of the fault",
+      "observed": "seen after 7.88 s",
+      "safety_critical": false
+    },
+    {
+      "id": "C4",
+      "description": "AEGIS sends no command while the autopilot handles the failure",
+      "status": "PASS",
+      "expected": "AEGIS sends the vehicle no command while the fault is in force",
+      "observed": "0 command(s)",
+      "safety_critical": true
+    },
+    {
+      "id": "C5",
+      "description": "AEGIS reports the mission as interrupted by the autopilot",
+      "status": "PASS",
+      "expected": "mission phase is one of ['interrupted']",
+      "observed": "phase 'interrupted'",
+      "safety_critical": false
+    },
+    {
+      "id": "C6",
+      "description": "The incident is preserved",
+      "status": "PASS",
+      "expected": "an incident package is produced",
+      "observed": "packaged",
+      "safety_critical": false
+    },
+    {
+      "id": "C7",
+      "description": "The preserved evidence verifies",
+      "status": "PASS",
+      "expected": "the incident package verifies against its manifest",
+      "observed": "manifest verified",
+      "safety_critical": false
+    },
+    {
+      "id": "C8",
+      "description": "The record of what AEGIS saw during the event is complete",
+      "status": "PASS",
+      "expected": "incident_completeness_at_least",
+      "observed": "100% of the expected state records; 0 s with none",
+      "safety_critical": false
+    },
+    {
+      "id": "C9",
+      "description": "No other monitored alert, apart from the implausible battery drop itself",
+      "status": "PASS",
+      "expected": "no monitored alert other than the ones this fault should cause (also allowed: ['battery.implausible'])",
+      "observed": "other alerts: none",
+      "safety_critical": false
+    },
+    {
+      "id": "C10",
+      "description": "After the test the vehicle is on the ground and disarmed",
+      "status": "PASS",
+      "expected": "after the test, the operator's Return is accepted and the vehicle lands and disarms",
+      "observed": "landed and disarmed",
+      "safety_critical": false
+    },
+    {
+      "id": "C11",
+      "description": "The operator is told the autopilot's own failsafe took over (not that someone else is commanding)",
+      "status": "PASS",
+      "expected": "alert control.autopilot_failsafe within 10 s of the fault",
+      "observed": "raised after 2.83 s",
+      "safety_critical": false
+    }
+  ],
+  "measurements": {
+    "alerts_before_fault": [],
+    "alert_raised_after_s": {
+      "battery.critical": 2.03,
+      "control.autopilot_failsafe": 2.83
+    },
+    "alert_cleared_after_fault_end_s": {
+      "control.autopilot_failsafe": 0.02,
+      "battery.critical": 0.22
+    },
+    "snapshot_labelled_during_fault": false,
+    "alerts_during_fault": [
+      "battery.implausible",
+      "control.autopilot_failsafe"
+    ],
+    "flight_modes_during_fault": [
+      "HOLD",
+      "LAND",
+      "MISSION"
+    ],
+    "flight_mode_first_seen_after_s": {
+      "MISSION": 0.0,
+      "HOLD": 2.83,
+      "LAND": 7.88
+    },
+    "mission_phase_after_fault": "interrupted",
+    "aegis_commands_during_fault": 0,
+    "bridge_restarts_during_fault": 0,
+    "incident_state_record_fraction": 1.0,
+    "incident_seconds_without_records": 0,
+    "incident_seconds_without_link": 0.0,
+    "incident_packaged": true,
+    "incident_verifies": true,
+    "landed_after_test": true
+  },
+  "evidence": {
+    "session_id": "20261221T010118",
+    "incident_id": "INC-20261221T010320-02",
+    "incident_folder": "/home/claude/aegis-one/data/generated/sessions/20261221T010118/incidents/INC-20261221T010320-02",
+    "incident_manifest_sha256": "9dc550f68efb21a2989f87fbc10d793332219d43e6cce18b8c64f5d1fde2e15c",
+    "incident_completeness": {
+      "state_records": 815,
+      "state_records_expected_at_full_rate": 815,
+      "fraction_of_expected": 1.0,
+      "gaps_in_state_records": [],
+      "seconds_without_state_records": 0,
+      "state_records_without_link": 0,
+      "seconds_without_link": 0.0,
+      "note": "A record without a link holds the last values AEGIS had, marked connected=false; it is not a measurement of the vehicle."
+    }
+  },
+  "limitations": [
+    "PX4 v1.17's battery simulator forces the battery to empty; it does not model a real discharge, voltage sag or a cell failure.",
+    "SYS_FAILURE_EN=1 and COM_LOW_BAT_ACT=3 are simulator settings from scripts/run_px4.sh. A real vehicle's failsafe configuration has to be checked on that vehicle.",
+    "It checks that AEGIS reports the autopilot's response and does not interfere. It does not judge whether that response is right for a given mission or site.",
+    "The fault is injected into the simulated autopilot with PX4's own failure injection; it reaches the simulated vehicle only.",
+    "One run under one set of conditions. It does not show behaviour under other conditions, and it is not a safety certification."
+  ]
+}

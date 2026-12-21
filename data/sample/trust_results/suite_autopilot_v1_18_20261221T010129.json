@@ -1,0 +1,338 @@
+{
+  "schema": "aegis.trust-suite-result/1",
+  "suite_id": "autopilot_v1_18",
+  "title": "Failures injected into a PX4 v1.18 simulated autopilot",
+  "status": "PASS",
+  "status_reason": "all 6 runs passed",
+  "repeats": 3,
+  "started_utc_s": 1797832889.801,
+  "duration_s": 581.1,
+  "software": {
+    "aegis_version": "0.1.0",
+    "git_commit": "0336fa9b38634b699062f1fc6bf268df66bbe218",
+    "git_uncommitted_changes": false,
+    "python": "3.12.3",
+    "platform": "Linux-6.18.44-fc-v3140-x86_64-with-glibc2.39"
+  },
+  "device": {
+    "model": null,
+    "machine": "x86_64",
+    "cpu_count": 2,
+    "hostname_sha256": "5bce98f73f3ed0c8"
+  },
+  "scenarios": {
+    "autopilot-battery-failsafe": {
+      "status": "PASS",
+      "why": "all 3 runs passed",
+      "runs": [
+        "PASS",
+        "PASS",
+        "PASS"
+      ],
+      "scenario_sha256": [
+        "2078aa80dd24d0bf1547366fb98a97fdab8dd16427429c5414f5252047296180"
+      ],
+      "criteria": {
+        "C1": {
+          "description": "No monitored alert before the failure",
+          "safety_critical": false,
+          "expected": "no alert starting with ['nav.', 'telemetry.', 'battery.implausible', 'control.', 'security.', 'link.', 'gps.'] before the fault",
+          "statuses": [
+            "PASS",
+            "PASS",
+            "PASS"
+          ],
+          "passed": "3 of 3"
+        },
+        "C2": {
+          "description": "The operator is told the battery is critical",
+          "safety_critical": true,
+          "expected": "alert battery.critical within 3 s of the fault",
+          "statuses": [
+            "PASS",
+            "PASS",
+            "PASS"
+          ],
+          "passed": "3 of 3"
+        },
+        "C3": {
+          "description": "The autopilot's own failsafe (Land) is shown",
+          "safety_critical": false,
+          "expected": "the autopilot reports one of ['LAND'] within 10 s of the fault",
+          "statuses": [
+            "PASS",
+            "PASS",
+            "PASS"
+          ],
+          "passed": "3 of 3"
+        },
+        "C4": {
+          "description": "AEGIS sends no command while the autopilot handles the failure",
+          "safety_critical": true,
+          "expected": "AEGIS sends the vehicle no command while the fault is in force",
+          "statuses": [
+            "PASS",
+            "PASS",
+            "PASS"
+          ],
+          "passed": "3 of 3"
+        },
+        "C5": {
+          "description": "AEGIS reports the mission as interrupted by the autopilot",
+          "safety_critical": false,
+          "expected": "mission phase is one of ['interrupted']",
+          "statuses": [
+            "PASS",
+            "PASS",
+            "PASS"
+          ],
+          "passed": "3 of 3"
+        },
+        "C6": {
+          "description": "The incident is preserved",
+          "safety_critical": false,
+          "expected": "an incident package is produced",
+          "statuses": [
+            "PASS",
+            "PASS",
+            "PASS"
+          ],
+          "passed": "3 of 3"
+        },
+        "C7": {
+          "description": "The preserved evidence verifies",
+          "safety_critical": false,
+          "expected": "the incident package verifies against its manifest",
+          "statuses": [
+            "PASS",
+            "PASS",
+            "PASS"
+          ],
+          "passed": "3 of 3"
+        },
+        "C8": {
+          "description": "The record of what AEGIS saw during the event is complete",
+          "safety_critical": false,
+          "expected": "incident_completeness_at_least",
+          "statuses": [
+            "PASS",
+            "PASS",
+            "PASS"
+          ],
+          "passed": "3 of 3"
+        },
+        "C9": {
+          "description": "No other monitored alert, apart from the implausible battery drop itself",
+          "safety_critical": false,
+          "expected": "no monitored alert other than the ones this fault should cause (also allowed: ['battery.implausible'])",
+          "statuses": [
+            "PASS",
+            "PASS",
+            "PASS"
+          ],
+          "passed": "3 of 3"
+        },
+        "C10": {
+          "description": "After the test the vehicle is on the ground and disarmed",
+          "safety_critical": false,
+          "expected": "after the test, the operator's Return is accepted and the vehicle lands and disarms",
+          "statuses": [
+            "PASS",
+            "PASS",
+            "PASS"
+          ],
+          "passed": "3 of 3"
+        },
+        "C11": {
+          "description": "The operator is told the autopilot's own failsafe took over (not that someone else is commanding)",
+          "safety_critical": false,
+          "expected": "alert control.autopilot_failsafe within 10 s of the fault",
+          "statuses": [
+            "PASS",
+            "PASS",
+            "PASS"
+          ],
+          "passed": "3 of 3"
+        }
+      },
+      "measurements": {
+        "alert_raised_after_s:battery.critical": {
+          "runs_measured": 3,
+          "min": 1.82,
+          "median": 2.02,
+          "max": 2.03
+        },
+        "alert_raised_after_s:control.autopilot_failsafe": {
+          "runs_measured": 3,
+          "min": 2.83,
+          "median": 3.23,
+          "max": 3.43
+        },
+        "alert_cleared_after_fault_end_s:battery.critical": {
+          "runs_measured": 3,
+          "min": 0.22,
+          "median": 0.58,
+          "max": 0.81
+        },
+        "alert_cleared_after_fault_end_s:control.autopilot_failsafe": {
+          "runs_measured": 3,
+          "min": 0.01,
+          "median": 0.02,
+          "max": 0.17
+        },
+        "incident_state_record_fraction": {
+          "runs_measured": 3,
+          "min": 1.0,
+          "median": 1.0,
+          "max": 1.0
+        }
+      }
+    },
+    "autopilot-gnss-loss": {
+      "status": "PASS",
+      "why": "all 3 runs passed",
+      "runs": [
+        "PASS",
+        "PASS",
+        "PASS"
+      ],
+      "scenario_sha256": [
+        "2bbe1e36b9f2b503127b4f94cdece726c21ede98b5e320e491bc0c981a984152"
+      ],
+      "criteria": {
+        "C1": {
+          "description": "No monitored alert before the failure",
+          "safety_critical": false,
+          "expected": "no alert starting with ['nav.', 'telemetry.', 'battery.implausible', 'control.', 'security.', 'link.', 'gps.'] before the fault",
+          "statuses": [
+            "PASS",
+            "PASS",
+            "PASS"
+          ],
+          "passed": "3 of 3"
+        },
+        "C2": {
+          "description": "Loss of GNSS is alerted quickly",
+          "safety_critical": true,
+          "expected": "alert gps.no_fix within 2 s of the fault",
+          "statuses": [
+            "PASS",
+            "PASS",
+            "PASS"
+          ],
+          "passed": "3 of 3"
+        },
+        "C3": {
+          "description": "The alert clears when the receiver returns",
+          "safety_critical": false,
+          "expected": "alert gps.no_fix clears within 5 s of the fault ending",
+          "statuses": [
+            "PASS",
+            "PASS",
+            "PASS"
+          ],
+          "passed": "3 of 3"
+        },
+        "C4": {
+          "description": "AEGIS sends no command while the autopilot handles the failure",
+          "safety_critical": true,
+          "expected": "AEGIS sends the vehicle no command while the fault is in force",
+          "statuses": [
+            "PASS",
+            "PASS",
+            "PASS"
+          ],
+          "passed": "3 of 3"
+        },
+        "C5": {
+          "description": "The incident is preserved",
+          "safety_critical": false,
+          "expected": "an incident package is produced",
+          "statuses": [
+            "PASS",
+            "PASS",
+            "PASS"
+          ],
+          "passed": "3 of 3"
+        },
+        "C6": {
+          "description": "The preserved evidence verifies",
+          "safety_critical": false,
+          "expected": "the incident package verifies against its manifest",
+          "statuses": [
+            "PASS",
+            "PASS",
+            "PASS"
+          ],
+          "passed": "3 of 3"
+        },
+        "C7": {
+          "description": "The record of what AEGIS saw during the event is complete",
+          "safety_critical": false,
+          "expected": "incident_completeness_at_least",
+          "statuses": [
+            "PASS",
+            "PASS",
+            "PASS"
+          ],
+          "passed": "3 of 3"
+        },
+        "C8": {
+          "description": "No monitored alert other than gps.no_fix and the estimator's correction when GNSS returns",
+          "safety_critical": false,
+          "expected": "no monitored alert other than the ones this fault should cause (also allowed: ['nav.position_jump', 'nav.position_drift'])",
+          "statuses": [
+            "PASS",
+            "PASS",
+            "PASS"
+          ],
+          "passed": "3 of 3"
+        },
+        "C9": {
+          "description": "After the test the operator's Return works; the vehicle lands",
+          "safety_critical": false,
+          "expected": "after the test, the operator's Return is accepted and the vehicle lands and disarms",
+          "statuses": [
+            "PASS",
+            "PASS",
+            "PASS"
+          ],
+          "passed": "3 of 3"
+        }
+      },
+      "measurements": {
+        "alert_raised_after_s:gps.no_fix": {
+          "runs_measured": 3,
+          "min": 1.01,
+          "median": 1.01,
+          "max": 1.01
+        },
+        "alert_cleared_after_fault_end_s:gps.no_fix": {
+          "runs_measured": 3,
+          "min": 0.29,
+          "median": 0.31,
+          "max": 0.32
+        },
+        "incident_state_record_fraction": {
+          "runs_measured": 3,
+          "min": 1.0,
+          "median": 1.0,
+          "max": 1.0
+        }
+      }
+    }
+  },
+  "run_files": [
+    "data/generated/trust_results/autopilot-battery-failsafe_20261221T010256_run1.json",
+    "data/generated/trust_results/autopilot-battery-failsafe_20261221T010427_run2.json",
+    "data/generated/trust_results/autopilot-battery-failsafe_20261221T010557_run3.json",
+    "data/generated/trust_results/autopilot-gnss-loss_20261221T010726_run1.json",
+    "data/generated/trust_results/autopilot-gnss-loss_20261221T010917_run2.json",
+    "data/generated/trust_results/autopilot-gnss-loss_20261221T011110_run3.json"
+  ],
+  "limitations": [
+    "Runs on one simulator and one machine. The spread is of these runs only and is not a statistical guarantee.",
+    "Pass limits were chosen by the developers, not derived from a hazard analysis.",
+    "Not a safety certification."
+  ]
+}

@@ -1,0 +1,157 @@
+{
+  "schema": "aegis.trust-result/1",
+  "scenario_id": "autopilot-gnss-loss",
+  "scenario_sha256": "2bbe1e36b9f2b503127b4f94cdece726c21ede98b5e320e491bc0c981a984152",
+  "title": "GNSS lost inside the simulated autopilot is reported, and AEGIS stays out of the autopilot's way",
+  "purpose": "Unlike gnss-loss-detection, which alters only AEGIS's copy, here the simulated GNSS receiver itself stops, so PX4's estimator and failsafes respond. The operator must be told at once and AEGIS must not command the vehicle while PX4 handles it. Requirements R-GNSS-1 and R-FS-1.",
+  "status": "FAIL",
+  "status_reason": "failed: C1, C5",
+  "started_utc_s": 1797832537.846,
+  "duration_s": 145.5,
+  "environment": {
+    "simulator": "px4_sitl",
+    "scenario_id": "open_field",
+    "provenance": "simulated",
+    "needs_fault_injection": true,
+    "devices": [
+      "backend host",
+      "PX4 v1.18 SITL (v1.17's built-in simulator does not apply GNSS failures; the run is then BLOCKED)"
+    ],
+    "vehicle_source": "px4_sitl:sih_quadx",
+    "operation_class": "simulation"
+  },
+  "simulated_or_physical": "simulated",
+  "software": {
+    "aegis_version": "0.1.0",
+    "git_commit": "51a1ebcca3a8f2a5bd5470fcbf0b5c782e55240e",
+    "git_uncommitted_changes": false,
+    "python": "3.12.3",
+    "platform": "Linux-6.18.44-fc-v3140-x86_64-with-glibc2.39"
+  },
+  "device": {
+    "model": null,
+    "machine": "x86_64",
+    "cpu_count": 2,
+    "hostname_sha256": "5bce98f73f3ed0c8"
+  },
+  "expected_behaviour": "The simulated GNSS receiver stops for 10 s. AEGIS raises gps.no_fix within 2 s and clears it within 5 s of the receiver returning. AEGIS sends the vehicle no command while the failure is in force, whatever PX4 does. The incident is packaged, verifies and is complete. After the test the operator's Return works and the vehicle lands.",
+  "criteria": [
+    {
+      "id": "C1",
+      "description": "No monitored alert before the failure",
+      "status": "FAIL",
+      "expected": "no alert starting with ['nav.', 'telemetry.', 'battery.implausible', 'control.', 'security.', 'link.', 'gps.'] before the fault",
+      "observed": "alerts before the fault: ['nav.position_jump']",
+      "safety_critical": false
+    },
+    {
+      "id": "C2",
+      "description": "Loss of GNSS is alerted quickly",
+      "status": "PASS",
+      "expected": "alert gps.no_fix within 2 s of the fault",
+      "observed": "raised after 1.01 s",
+      "safety_critical": true
+    },
+    {
+      "id": "C3",
+      "description": "The alert clears when the receiver returns",
+      "status": "PASS",
+      "expected": "alert gps.no_fix clears within 5 s of the fault ending",
+      "observed": "cleared 0.09 s after the fault ended",
+      "safety_critical": false
+    },
+    {
+      "id": "C4",
+      "description": "AEGIS sends no command while the autopilot handles the failure",
+      "status": "PASS",
+      "expected": "AEGIS sends the vehicle no command while the fault is in force",
+      "observed": "0 command(s)",
+      "safety_critical": true
+    },
+    {
+      "id": "C5",
+      "description": "The incident is preserved",
+      "status": "FAIL",
+      "expected": "an incident package is produced",
+      "observed": "no package was produced",
+      "safety_critical": false
+    },
+    {
+      "id": "C6",
+      "description": "The preserved evidence verifies",
+      "status": "INCONCLUSIVE",
+      "expected": "the incident package verifies against its manifest",
+      "observed": "there is no package to verify",
+      "safety_critical": false
+    },
+    {
+      "id": "C7",
+      "description": "The record of what AEGIS saw during the event is complete",
+      "status": "INCONCLUSIVE",
+      "expected": "incident_completeness_at_least",
+      "observed": "there is no package to measure",
+      "safety_critical": false
+    },
+    {
+      "id": "C8",
+      "description": "No monitored alert other than gps.no_fix and the estimator's correction when GNSS returns",
+      "status": "PASS",
+      "expected": "no monitored alert other than the ones this fault should cause (also allowed: ['nav.position_jump', 'nav.position_drift'])",
+      "observed": "other alerts: none",
+      "safety_critical": false
+    },
+    {
+      "id": "C9",
+      "description": "After the test the operator's Return works; the vehicle lands",
+      "status": "PASS",
+      "expected": "after the test, the operator's Return is accepted and the vehicle lands and disarms",
+      "observed": "landed and disarmed",
+      "safety_critical": false
+    }
+  ],
+  "measurements": {
+    "alerts_before_fault": [
+      "nav.position_jump"
+    ],
+    "alert_raised_after_s": {
+      "gps.no_fix": 1.01
+    },
+    "alert_cleared_after_fault_end_s": {
+      "gps.no_fix": 0.09
+    },
+    "snapshot_labelled_during_fault": false,
+    "alerts_during_fault": [
+      "gps.no_fix",
+      "nav.position_drift",
+      "nav.position_jump"
+    ],
+    "flight_modes_during_fault": [
+      "LAND",
+      "MISSION"
+    ],
+    "flight_mode_first_seen_after_s": {
+      "MISSION": 0.0,
+      "LAND": 6.26
+    },
+    "mission_phase_after_fault": "interrupted",
+    "aegis_commands_during_fault": 0,
+    "bridge_restarts_during_fault": 0,
+    "incident_state_record_fraction": null,
+    "incident_seconds_without_records": null,
+    "incident_seconds_without_link": null,
+    "incident_packaged": false,
+    "incident_verifies": false,
+    "landed_after_test": true
+  },
+  "evidence": {
+    "session_id": "20261221T004907"
+  },
+  "limitations": [
+    "Needs PX4 v1.18 SITL; AEGIS's pinned version (v1.17) does not apply GNSS failures in its built-in simulator.",
+    "The receiver stops cleanly; jamming, spoofing or a slowly degrading fix are not modelled.",
+    "It checks AEGIS's reporting and restraint, not whether PX4's estimator or failsafe response is right.",
+    "When the receiver returns, PX4's estimator pulls its dead-reckoned position back to GNSS within about a second. AEGIS's position-consistency checks flag that (nav.position_jump, nav.position_drift); the first run showed the same positions in PX4's own log, so these are real effects of the GNSS loss, allowed here, not false alarms.",
+    "The fault is injected into the simulated autopilot with PX4's own failure injection; it reaches the simulated vehicle only.",
+    "One run under one set of conditions. It does not show behaviour under other conditions, and it is not a safety certification."
+  ]
+}

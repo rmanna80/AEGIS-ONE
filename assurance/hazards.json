@@ -47,7 +47,7 @@
         "R-SAFE-2",
         "R-SAFE-3"
       ],
-      "residual": "The simulator check relies on parameters only PX4's simulator build reports; a modified firmware could imitate them."
+      "residual": "The simulator check relies on parameters only PX4's simulation builds report; a modified firmware could imitate them. PX4's builds for Linux flight boards (Navio2, BeagleBone Blue, Raspberry Pi) also include the simulation modules, so such a board configured with the built-in simulator's airframe (10040) would pass (found in the PX4 source, December 2026; not exercised). PX4 v1.18 removed SIM_BAT_ENABLE; AEGIS now checks SIM_BAT_DRAIN, present in v1.17 and v1.18, and refused v1.18 as possible hardware until it did (it failed safe)."
     },
     {
       "id": "H-4",

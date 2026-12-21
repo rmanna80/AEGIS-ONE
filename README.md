@@ -26,6 +26,7 @@ No drone hardware is needed. No physical-flight code path exists in this release
 | Capability | State |
 | --- | --- |
 | PX4 v1.17.0 SITL flight stack with PX4's built-in physics (SIH quadcopter) | Verified |
+| PX4 v1.18.0 SITL (current stable PX4) | Verified with Demo 1 and the `autopilot_v1_18` TRUST suite; the pin stays v1.17.0 |
 | Telemetry adapter (MAVSDK), typed contracts with provenance, frames and units | Verified |
 | Waypoint missions: validate, upload, arm, fly, return, land | Verified against PX4 SITL |
 | Geofence: checked before upload, uploaded to PX4, monitored during flight | Verified (pre-flight + monitor); PX4 breach action not yet exercised |

@@ -22,6 +22,10 @@
         {
           "kind": "unit_test",
           "ref": "backend/tests/test_hardware.py::test_physical_autopilot_cannot_be_commanded_in_any_mode"
+        },
+        {
+          "kind": "unit_test",
+          "ref": "backend/tests/test_px4_attestation.py::test_v1_17_and_v1_18_simulators_are_both_attested"
         }
       ]
     },
@@ -120,6 +124,15 @@
           "kind": "scenario",
           "ref": "autopilot-battery-failsafe",
           "criterion": "C5"
+        },
+        {
+          "kind": "unit_test",
+          "ref": "backend/tests/test_px4_failsafe_respect.py::test_supervision_resumes_when_the_autopilot_resumes_the_mission"
+        },
+        {
+          "kind": "scenario",
+          "ref": "autopilot-gnss-loss",
+          "criterion": "C4"
         }
       ]
     },
@@ -260,6 +273,16 @@
           "kind": "scenario",
           "ref": "gnss-loss-detection",
           "criterion": "C2"
+        },
+        {
+          "kind": "scenario",
+          "ref": "autopilot-gnss-loss",
+          "criterion": "C2"
+        },
+        {
+          "kind": "scenario",
+          "ref": "autopilot-gnss-loss",
+          "criterion": "C3"
         }
       ]
     },
@@ -453,6 +476,15 @@
           "kind": "scenario",
           "ref": "autopilot-battery-failsafe",
           "criterion": "C9"
+        },
+        {
+          "kind": "unit_test",
+          "ref": "backend/tests/test_security.py::test_a_home_reset_on_the_ground_is_not_a_position_jump"
+        },
+        {
+          "kind": "scenario",
+          "ref": "autopilot-gnss-loss",
+          "criterion": "C8"
         }
       ]
     },
@@ -545,6 +577,10 @@
         {
           "kind": "unit_test",
           "ref": "backend/tests/test_px4_failsafe_respect.py::test_autopilot_failure_injection"
+        },
+        {
+          "kind": "unit_test",
+          "ref": "backend/tests/test_trust.py::test_a_refused_fault_is_blocked_and_the_vehicle_is_brought_home"
         }
       ]
     },

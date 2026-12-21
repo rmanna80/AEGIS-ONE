@@ -88,9 +88,10 @@ own devices.
 
 ### Moving to PX4 v1.18
 
-PX4 v1.18.0 is the current stable release (see `docs/RESEARCH.md`). Moving the pin in
-`scripts/versions.env` means rebuilding PX4 on the owner's PC and re-running Demos 1 to 6,
-the TRUST suites and the Pi runs, because every result so far was measured on v1.17.0.
+PX4 v1.18.0 is the current stable release (see `docs/RESEARCH.md`). AEGIS now runs with
+it (simulator attestation fixed; Demo 1 and the `autopilot_v1_18` suite run on it in
+December 2026). Still to do before moving the pin in `scripts/versions.env`: rebuild PX4
+on the owner's PC, and re-run Demos 2 to 6 under Gazebo and the Pi runs on v1.18.
 
 ### Assurance argument as GSN
 

@@ -499,7 +499,7 @@ change was made.
 | Check | Command | Result |
 | --- | --- | --- |
 | Lint, format, types | `ruff check .`, `ruff format --check .`, `mypy` | Clean, after fixing 2 type errors that newer numpy stubs exposed (CI would have failed on its next fresh install) |
-| Unit tests | `pytest -q` | 306 passed, 3 skipped (the skips need PX4 SITL or a COCO8 copy). 285 before this iteration; 21 new tests |
+| Unit tests | `pytest -q` | 311 passed, 3 skipped (the skips need PX4 SITL or a COCO8 copy). 285 before this iteration; 26 new tests |
 | Dashboard | `npm test`, `npm run build` | 9 passed; builds |
 | Dependency audit | `npm audit`, `pip-audit` | npm: 1 critical (cross-spawn 7.0.6, via @react-three/drei → cross-env; Windows command injection), fixed by updating the lockfile to 7.1.2, then 0. Python: no known vulnerabilities |
 | Demo 1 | `demo1_survey.py` | 5 of 5, 137 s (before and after the changes) |
@@ -511,10 +511,14 @@ change was made.
 | MAVSDK port | security posture; a TCP connect to 50051 | Before: listening on 0.0.0.0:50051. After: 127.0.0.1:50051 only; a connect via the machine's network address was refused, via 127.0.0.1 accepted |
 | Flight-log cross-check | `ulog_check.py` against PX4's own logs | Every flight checked agreed: positions within 4 to 7 cm (95th percentile), best-fit lag 0.00 s, every arming and mode change seen 0.1 to 1.0 s after PX4 logged it. During Demo 6's injected position faults AEGIS's copy differed by up to 47 m, as intended |
 | Sample incident | `incident_tool.py verify data/sample/incident_link_loss` | 4 files match the manifest |
-| Traceability | `trace.py` | 27 requirements: 13 verified in simulation, 14 by unit tests, 0 failed; open hazard H-5 |
+| Traceability | `trace.py` | 27 requirements, 0 failed; open hazard H-5 (current counts in docs/assurance/TRACEABILITY.md) |
 | Model download | `get_detector_model.sh` | Matching file accepted; a tampered copy and a wrong pin refused, nothing installed |
 
-Demos 2 and 4 need Gazebo, which this environment does not run; not re-tested.
+| PX4 v1.18.0 | built from source; Demo 1; `trust_suite.py trust/suites/autopilot_v1_18.json` | AEGIS first refused it as possible hardware (v1.18 removed `SIM_BAT_ENABLE`); after the fix, Demo 1 5 of 5 and the suite 6 of 6 (battery and GNSS loss, 3 runs each) |
+| Final code on PX4 v1.17.0 | Demo 6, Demo 1 | 8 of 8, 5 of 5 (attested by the new `SIM_BAT_DRAIN` check) |
+
+Demos 2 and 4 need Gazebo, which this environment does not run; not re-tested. Nothing
+was run on the Raspberry Pi in this iteration.
 
 ## Not tested yet
 

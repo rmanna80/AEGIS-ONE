@@ -21,10 +21,20 @@ read on a web page.
     v1.18.0 source: `SensorGpsSim` applies injected failures; the v1.17.0 source does not.
   * In-flight failsafes for losing GNSS, Remote ID or a parachute
     ([release notes](https://docs.px4.io/main/zh/releases/1.18.html)).
-* **Changed:** nothing switched yet. AEGIS stays pinned to v1.17.0 (`scripts/versions.env`),
-  which every simulation and Raspberry Pi result so far was measured with. Moving to
-  v1.18.0 needs a rebuild of PX4 on the owner's PC and a re-run of the demos and TRUST
-  suites; see `docs/ROADMAP.md`.
+* **Tried, not just read:** PX4 v1.18.0 was built from source here and AEGIS was run
+  against it. Three things came out of that:
+  * AEGIS refused it as "may be real hardware": v1.18 removed `SIM_BAT_ENABLE`, one of the
+    parameters AEGIS uses to prove it is talking to a simulator. AEGIS failed safe
+    (read-only, no commands). It now checks `SIM_BAT_DRAIN`, which v1.17 and v1.18 both
+    have. With that, Demo 1 passed 5 of 5 on v1.18.0.
+  * PX4's GNSS failure injection reaches v1.18's simulated receiver (it does not in
+    v1.17's built-in simulator), so a real GNSS-loss scenario is now possible
+    (`autopilot-gnss-loss`). Its runs found three more problems, all fixed (docs/trust).
+  * PX4 v1.18 resumes a mission by itself when a failsafe condition clears; AEGIS now
+    follows that instead of leaving the mission marked interrupted.
+* **Not changed:** the pin in `scripts/versions.env` stays v1.17.0, which every Raspberry
+  Pi and Gazebo result so far was measured with. AEGIS now runs with either version;
+  moving the pin is the owner's call (see `docs/ROADMAP.md`).
 
 ## 2. MAVLink signing exists in PX4 v1.18, but AEGIS cannot use it yet
 

@@ -33,6 +33,11 @@ fault, measurement, Return and landing, evidence check. The suite takes about 40
 | `telemetry_delay_detection` | Data delivered 3 s late for 8 s | `telemetry.stale` alert, no false clock alarm |
 | `bridge_crash_recovery` | AEGIS's MAVSDK bridge process is killed | data-stopped alert, restart, PX4 keeps flying, commands work after |
 | `autopilot_battery_failsafe` | PX4's own failure injection empties the simulated battery for 60 s | `battery.critical` alert, PX4's own Land shown and attributed to its failsafe, mission `interrupted`, **AEGIS sends no command**, evidence, vehicle down |
+| `autopilot_gnss_loss` (PX4 v1.18 only) | PX4's own failure injection stops the simulated GNSS receiver for 10 s | `gps.no_fix` alert and clearing, **AEGIS sends no command** while PX4 blind-lands and then resumes the mission, evidence, no unexplained alert |
+
+Suites: `core` (the first five), `autopilot` (battery, PX4 v1.17 or v1.18) and
+`autopilot_v1_18` (battery and GNSS; needs PX4 v1.18: on v1.17 the GNSS run ends
+BLOCKED, with the vehicle brought home first).
 
 The first five alter AEGIS's copy of the data (or kill AEGIS's own process). The last one
 reaches the simulated vehicle, so PX4's own failsafe responds; it checks that AEGIS shows
@@ -120,7 +125,32 @@ commands** during the fault in every run; mission `interrupted`; packages verifi
 100% of expected records. All runs, including the failed ones below, are in
 `data/sample/trust_results/`.
 
+Suite `autopilot_v1_18` on **PX4 v1.18.0** SITL (built from source here), clean commit
+`0336fa9`: **6 of 6 passed.** Battery: critical alert after 1.82 to 2.03 s, PX4's own
+failsafe shown and attributed, 0 AEGIS commands. GNSS: `gps.no_fix` after 1.01 s in every
+run and cleared 0.29 to 0.32 s after the receiver returned; PX4 blind-landed, then
+resumed the mission by itself once GNSS was back, and AEGIS followed; 0 AEGIS commands.
+
 ## Runs that did not pass, and what they found
+
+**December 2026, `autopilot_gnss_loss` on PX4 v1.18** (3 of 4 runs did not pass before
+the fixes):
+
+- **First run: FAIL on C8.** When GNSS returned, PX4's estimator pulled its dead-reckoned
+  position back within about a second, and AEGIS raised `nav.position_jump` and
+  `nav.position_drift`. The flight-log cross-check showed the same positions in PX4's own
+  log (95th percentile 5 cm), so these are real effects of the GNSS loss; C8 now allows
+  them, with the reason written in the scenario. The same run showed PX4 resuming the
+  mission by itself after its failsafe cleared, while AEGIS still said `interrupted`
+  (fixed: AEGIS now supervises again), and that the cross-check mapped PX4's Descend
+  state wrongly (fixed: PX4 reports it over MAVLink as Land).
+- **Suite runs 2 and 3: FAIL on C1, and therefore C5 to C7.** A `nav.position_jump` alert
+  before the fault. The GNSS loss of the previous flight had left PX4's home altitude
+  6.8 m off; PX4 reset home when it armed again, the height above home stepped on the
+  ground, and AEGIS called it a jump. PX4's own log showed no position step (largest
+  0.44 m). The jump and drift checks now run only in the air; the next suite passed 6 of 6
+  (`compare_results.py`: C1 and C5 to C7 FIXED, 0 regressions).
+
 
 **December 2026, `autopilot_battery_failsafe`** (6 of 9 runs did not pass before the
 fixes; every one found something real):
