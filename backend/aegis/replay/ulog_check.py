@@ -32,9 +32,10 @@ from numpy.typing import NDArray
 EARTH_RADIUS_M = 6_371_008.8
 ARMED = 2  # vehicle_status.ARMING_STATE_ARMED in PX4 v1.17 and v1.18
 
-# vehicle_status.nav_state (PX4 v1.17 msg/versioned/VehicleStatus.msg) -> (PX4 name, the
-# MAVSDK FlightMode name AEGIS records for it). MAVSDK has no name for some PX4 modes and
-# reports them as UNKNOWN.
+# vehicle_status.nav_state (PX4 v1.17 and v1.18 msg/versioned/VehicleStatus.msg) ->
+# (PX4 name, the MAVSDK FlightMode name AEGIS records for it). Over MAVLink PX4 reports
+# some states with another state's custom mode (get_px4_custom_mode): DESCEND as AUTO_LAND,
+# POSITION_SLOW and ORBIT as POSCTL. MAVSDK has no name for some modes (UNKNOWN).
 NAV_STATES: dict[int, tuple[str, str]] = {
     0: ("MANUAL", "MANUAL"),
     1: ("ALTCTL", "ALTCTL"),
@@ -42,10 +43,11 @@ NAV_STATES: dict[int, tuple[str, str]] = {
     3: ("AUTO_MISSION", "MISSION"),
     4: ("AUTO_LOITER", "HOLD"),
     5: ("AUTO_RTL", "RETURN_TO_LAUNCH"),
-    6: ("POSITION_SLOW", "UNKNOWN"),
+    6: ("POSITION_SLOW", "POSCTL"),
+    7: ("GUIDED_COURSE", "UNKNOWN"),  # v1.18
     8: ("ALTITUDE_CRUISE", "UNKNOWN"),
     10: ("ACRO", "ACRO"),
-    12: ("DESCEND", "UNKNOWN"),
+    12: ("DESCEND", "LAND"),  # e.g. a blind landing after GNSS loss
     13: ("TERMINATION", "UNKNOWN"),
     14: ("OFFBOARD", "OFFBOARD"),
     15: ("STAB", "STABILIZED"),
@@ -53,7 +55,7 @@ NAV_STATES: dict[int, tuple[str, str]] = {
     18: ("AUTO_LAND", "LAND"),
     19: ("AUTO_FOLLOW_TARGET", "FOLLOW_ME"),
     20: ("AUTO_PRECLAND", "UNKNOWN"),
-    21: ("ORBIT", "UNKNOWN"),
+    21: ("ORBIT", "POSCTL"),
     22: ("AUTO_VTOL_TAKEOFF", "UNKNOWN"),
 }
 

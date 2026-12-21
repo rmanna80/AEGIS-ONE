@@ -134,3 +134,21 @@ async def test_autopilot_failure_injection() -> None:
     with pytest.raises(RuntimeError):
         await unattested.inject_autopilot_failure_for_test("SYSTEM_BATTERY", "OFF")
     assert unattested._system.failure.calls == []
+
+
+async def test_supervision_resumes_when_the_autopilot_resumes_the_mission(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """PX4 v1.18 resumed the mission by itself after a GNSS-loss failsafe ended."""
+    adapter, action = flying_adapter("MISSION")
+    adapter._t["armed"] = True
+    await run_supervisor(adapter, 1, monkeypatch)
+    adapter._t["flight_mode"] = SimpleNamespace(name="LAND")
+    await run_supervisor(adapter, 2, monkeypatch)
+    assert adapter._status.phase is MissionPhase.INTERRUPTED
+    adapter._t["flight_mode"] = SimpleNamespace(name="MISSION")
+    adapter._last_progress_at = -1e9  # must not count as a stall on resuming
+    await run_supervisor(adapter, 2, monkeypatch)
+    assert adapter._status.phase is MissionPhase.ACTIVE
+    assert "resumed" in adapter._status.message
+    assert action.holds == 0 and adapter.commands_sent == 0

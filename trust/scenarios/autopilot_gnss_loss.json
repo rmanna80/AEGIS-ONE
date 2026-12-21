@@ -67,8 +67,12 @@
     },
     {
       "id": "C8",
-      "description": "No monitored alert other than the ones GNSS loss explains",
-      "measure": "no_other_alerts"
+      "description": "No monitored alert other than gps.no_fix and the estimator's correction when GNSS returns",
+      "measure": "no_other_alerts",
+      "allowed": [
+        "nav.position_jump",
+        "nav.position_drift"
+      ]
     },
     {
       "id": "C9",
@@ -81,6 +85,7 @@
   "limitations": [
     "Needs PX4 v1.18 SITL; AEGIS's pinned version (v1.17) does not apply GNSS failures in its built-in simulator.",
     "The receiver stops cleanly; jamming, spoofing or a slowly degrading fix are not modelled.",
-    "It checks AEGIS's reporting and restraint, not whether PX4's estimator or failsafe response is right."
+    "It checks AEGIS's reporting and restraint, not whether PX4's estimator or failsafe response is right.",
+    "When the receiver returns, PX4's estimator pulls its dead-reckoned position back to GNSS within about a second. AEGIS's position-consistency checks flag that (nav.position_jump, nav.position_drift); the first run showed the same positions in PX4's own log, so these are real effects of the GNSS loss, allowed here, not false alarms."
   ]
 }

@@ -833,6 +833,7 @@ class PX4SITLAdapter:
         geofence or link loss, or another ground station), AEGIS stops supervising and
         sends nothing: overriding an autopilot failsafe could stop an emergency landing."""
         outside = 0  # consecutive checks with the autopilot outside Mission mode
+        back = 0  # consecutive checks with an interrupted mission flown again
         while True:
             await asyncio.sleep(1.0)
             phase = self._status.phase
@@ -868,6 +869,21 @@ class PX4SITLAdapter:
                         f"Waypoint {self._status.current_waypoint + 1} was not reached within "
                         f"{self._mission.constraints.leg_timeout_s:.0f} s; holding position.",
                     )
+            elif phase is MissionPhase.INTERRUPTED and self._mission is not None:
+                # PX4 may resume the mission by itself when its failsafe condition clears
+                # (seen with GNSS loss on PX4 v1.18). Then AEGIS supervises it again.
+                if self._flight_mode_name() == "MISSION" and self._t.get("armed"):
+                    back += 1
+                    if back >= 2:
+                        back = 0
+                        self._last_progress_at = self._mission_clock()
+                        self._set_status(
+                            MissionPhase.ACTIVE,
+                            "The autopilot resumed the mission by itself (its failsafe "
+                            "ended); AEGIS is supervising it again.",
+                        )
+                else:
+                    back = 0
             elif (
                 phase is MissionPhase.RETURNING
                 and self._t.get("armed") is False
