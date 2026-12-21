@@ -28,11 +28,11 @@ from collections import deque
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-import mavsdk_grpc as mavsdk
 from mavsdk_grpc.geofence import FenceType, GeofenceData, Point, Polygon
 from mavsdk_grpc.mission import MissionItem, MissionPlan
 
 from aegis import frames
+from aegis.adapters.mavsdk_bridge import LocalMavsdkSystem
 from aegis.contracts import (
     Attitude,
     AutopilotMessage,
@@ -94,6 +94,17 @@ class NotAttestedError(RuntimeError):
     """Raised when a command is attempted before the simulator check has passed."""
 
 
+# Why PX4 may refuse a failure injection (MAVSDK FailureResult names).
+AUTOPILOT_REFUSALS = {
+    "DISABLED": "PX4 refused: failure injection is disabled on the autopilot "
+    "(SYS_FAILURE_EN=0). scripts/run_px4.sh enables it for simulation.",
+    "DENIED": "PX4 denied the failure injection.",
+    "UNSUPPORTED": "This autopilot or simulator does not support that failure.",
+    "TIMEOUT": "No component acknowledged the failure injection: this autopilot or "
+    "simulator does not apply that failure (PX4 v1.17 SIH applies battery failures only).",
+}
+
+
 class PX4SITLAdapter:
     def __init__(
         self,
@@ -136,6 +147,8 @@ class PX4SITLAdapter:
         # Hold, Return, Land). Lets the anomaly monitor tell "we did that" from "something
         # else did that".
         self.last_command_at: float | None = None
+        self.commands_sent = 0  # commands AEGIS sent this vehicle (for tests: none unasked)
+        self._mission_mode_seen = False  # the autopilot has flown the current mission
         self.frame_origin: GeodeticPosition | None = None
         self.return_altitude_m: float | None = None
 
@@ -158,7 +171,9 @@ class PX4SITLAdapter:
             self._system = None
 
     async def _run(self) -> None:
-        self._system = mavsdk.System(port=self._grpc_port)
+        # The bundled MAVSDK server is told to listen for gRPC on 127.0.0.1 only, when it
+        # supports that (see aegis.adapters.mavsdk_bridge).
+        self._system = LocalMavsdkSystem(port=self._grpc_port)
         log.info("Connecting to PX4 SITL at %s", self._url)
         await self._system.connect(system_address=self._url)
         streams = {
@@ -642,7 +657,7 @@ class PX4SITLAdapter:
                 return MissionResult(accepted=False, status=self._status)
 
             self._set_status(MissionPhase.UPLOADING, "Uploading geofence and mission.", **base)
-            self.last_command_at = time.monotonic()
+            self._note_command()
             try:
                 await self._upload_and_start(mission, state.origin)
             except Exception as exc:
@@ -650,7 +665,8 @@ class PX4SITLAdapter:
                 return MissionResult(accepted=False, status=self._status)
 
             self._mission = mission
-            self.last_command_at = time.monotonic()  # arming follows the upload
+            self._mission_mode_seen = False
+            self._note_command()  # arming follows the upload
             self._last_progress_at = self._mission_clock()
             self._set_status(MissionPhase.ACTIVE, "Mission started.")
             return MissionResult(accepted=True, status=self._status)
@@ -771,15 +787,47 @@ class PX4SITLAdapter:
             return float(q.timestamp_us) / 1e6
         return time.monotonic()
 
+    def _flight_mode_name(self) -> str | None:
+        mode = self._t.get("flight_mode")
+        return str(mode.name) if mode is not None else None
+
     async def _supervise_mission(self) -> None:
-        """Detect unreachable waypoints and the end of the return-to-home leg."""
+        """Detect unreachable waypoints, the autopilot leaving the mission by itself, and the
+        end of the return-to-home leg.
+
+        AEGIS only ever commands Hold here while the autopilot is flying the mission. If
+        the autopilot has left Mission mode on its own (a failsafe such as low battery,
+        geofence or link loss, or another ground station), AEGIS stops supervising and
+        sends nothing: overriding an autopilot failsafe could stop an emergency landing."""
+        outside = 0  # consecutive checks with the autopilot outside Mission mode
         while True:
             await asyncio.sleep(1.0)
             phase = self._status.phase
             if phase is MissionPhase.ACTIVE and self._mission is not None:
+                mode = self._flight_mode_name()
+                if mode == "MISSION":
+                    self._mission_mode_seen = True
+                    outside = 0
+                elif self._mission_mode_seen and mode is not None:
+                    status = self._status
+                    last_leg = status.current_waypoint >= status.total_waypoints - 1
+                    # Return at the end of the mission is normal; progress reports it.
+                    outside = 0 if mode == "RETURN_TO_LAUNCH" and last_leg else outside + 1
+                    if outside >= 2:
+                        outside = 0
+                        log.warning("The autopilot left the mission by itself (now %s)", mode)
+                        self._set_status(
+                            MissionPhase.INTERRUPTED,
+                            f"The autopilot left Mission mode by itself (now {mode}), for "
+                            "example in one of its own failsafes. AEGIS has stopped "
+                            "supervising the mission and sends no commands; the autopilot is "
+                            "in charge. Hold / Return / Land remain available to the operator.",
+                        )
+                        continue
                 waited = self._mission_clock() - self._last_progress_at
-                if waited > self._mission.constraints.leg_timeout_s:
+                if waited > self._mission.constraints.leg_timeout_s and mode == "MISSION":
                     log.warning("Waypoint not reached in %.0f s; commanding hold", waited)
+                    self._note_command()
                     with contextlib.suppress(Exception):
                         await self._system.action.hold()
                     self._set_status(
@@ -802,7 +850,7 @@ class PX4SITLAdapter:
     ) -> None:
         self._require_attested()
         await self._await_heartbeat(timeout_s=10.0)
-        self.last_command_at = time.monotonic()
+        self._note_command()
         await action()
         if self._status.phase in (
             MissionPhase.ACTIVE,
@@ -810,14 +858,51 @@ class PX4SITLAdapter:
             MissionPhase.STALLED,
             MissionPhase.BLOCKED,
             MissionPhase.UPLOADING,
+            MissionPhase.INTERRUPTED,
         ):
             self._set_status(phase, message)
 
     async def hold(self, reason: str | None = None) -> None:
+        """Hold position. Without a reason this is the operator's command and is always
+        sent. With a reason it is AEGIS's own automatic Hold (fleet separation, blocked
+        route), which is refused unless the autopilot is flying the mission: it must never
+        override one of the autopilot's own failsafes (Land, Return) or another pilot."""
         if reason is None:
             await self._intervene(self._system.action.hold, "Operator commanded hold.")
-        else:
-            await self._intervene(self._system.action.hold, reason, MissionPhase.BLOCKED)
+            return
+        mode = self._flight_mode_name()
+        if mode != "MISSION":
+            raise RuntimeError(
+                f"Automatic Hold not sent: the autopilot is in {mode}, not flying AEGIS's "
+                "mission (it may be in one of its own failsafes). Only the operator can "
+                "override it."
+            )
+        await self._intervene(self._system.action.hold, reason, MissionPhase.BLOCKED)
+
+    def _note_command(self) -> None:
+        self.last_command_at = time.monotonic()
+        self.commands_sent += 1
+
+    async def inject_autopilot_failure_for_test(self, unit: str, failure: str) -> None:
+        """FAULT INJECTION, simulator only: ask the simulated autopilot to simulate a
+        failure (PX4 failure injection, MAV_CMD_INJECT_FAILURE; unit and failure are MAVSDK
+        FailureUnit and FailureType names). Unlike AEGIS's telemetry faults this reaches the
+        simulated vehicle, and PX4's own failsafes respond. Refused unless the vehicle is an
+        attested simulator; PX4 refuses it unless SYS_FAILURE_EN is set. Not counted as an
+        AEGIS command: it is test equipment, not vehicle control."""
+        from mavsdk_grpc.failure import FailureError, FailureType, FailureUnit
+
+        self._require_attested()
+        await self._await_heartbeat(timeout_s=10.0)
+        try:
+            await self._system.failure.inject(FailureUnit[unit], FailureType[failure], 0)
+        except FailureError as exc:
+            result = getattr(getattr(exc, "_result", None), "result", None)
+            name = str(getattr(result, "name", "UNKNOWN"))
+            raise RuntimeError(
+                AUTOPILOT_REFUSALS.get(name, f"PX4 refused the failure injection ({name}).")
+            ) from exc
+        log.warning("PX4 failure injection (simulator): %s %s", unit, failure)
 
     async def simulate_external_hold(self) -> None:
         """FAULT INJECTION, simulator only: put the vehicle in Hold the way a second

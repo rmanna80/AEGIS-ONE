@@ -70,7 +70,8 @@
         "unsigned MAVLink"
       ],
       "mitigated_by": [
-        "R-SEC-1"
+        "R-SEC-1",
+        "R-SEC-4"
       ],
       "residual": "OPEN: the MAVSDK control port listens on every interface and cannot be restricted by the software. scripts/lock_mavsdk_port.sh blocks it: checked from a second computer on the owner's network (2026-11-14: reachable before the rule, timed out after). The rule is lost on reboot unless deploy/aegis-firewall.service is installed. MAVLink itself is unsigned (PX4 v1.17 has no signing), so anything on the network can still send MAVLink to the autopilot's own ports."
     },
@@ -87,7 +88,8 @@
         "R-EVID-2",
         "R-EVID-3",
         "R-SEC-2",
-        "R-SEC-3"
+        "R-SEC-3",
+        "R-EVID-4"
       ],
       "residual": "Anyone holding the device key, or write access to the whole session including the audit log, can forge consistently. No external timestamp or anchor."
     },
@@ -140,6 +142,20 @@
         "R-SAFE-1"
       ],
       "residual": "None known beyond H-3."
+    },
+    {
+      "id": "H-11",
+      "hazard": "The autopilot's own failsafe is hidden from the operator, or overridden by an automatic AEGIS command (for example a Hold that stops an emergency landing).",
+      "causes": [
+        "AEGIS keeps supervising a mission the autopilot has abandoned",
+        "automatic Holds sent whatever mode the autopilot is in",
+        "the failsafe's mode change or the battery state not shown"
+      ],
+      "mitigated_by": [
+        "R-FS-1",
+        "R-BAT-1"
+      ],
+      "residual": "The guard relies on the flight mode the autopilot reports (MAVSDK, from the 1 Hz heartbeat), so for up to about 2 s after the autopilot leaves the mission AEGIS may not yet know. The operator's own commands are deliberately not blocked: a human may decide to override a failsafe. Found and fixed in December 2026: before, a stalled-mission Hold and the fleet's separation Hold could be sent during a PX4 failsafe landing."
     }
   ]
 }

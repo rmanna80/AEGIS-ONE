@@ -15,8 +15,10 @@ dependencies = [
     "pydantic-settings>=2.3,<3",
     # gRPC-based MAVSDK-Python. The PyPI name "mavsdk" switched to a new native
     # binding with a different API at v4; "mavsdk-grpc" is the maintained
-    # continuation of the API this project uses.
-    "mavsdk-grpc>=4.0,<5",
+    # continuation of the API this project uses. 4.6.0's bundled server (x86-64 and
+    # aarch64 wheels) accepts --grpc-bind-address, which AEGIS uses to keep the
+    # unauthenticated control port on 127.0.0.1 (aegis.adapters.mavsdk_bridge).
+    "mavsdk-grpc>=4.6,<5",
     # Ed25519 signatures on incident packages (device identity).
     "cryptography>=42",
     # FastAPI 0.165 passes get_logger()'s version by position; opentelemetry-api 1.46.0
@@ -32,7 +34,13 @@ perception = [
     "onnxruntime>=1.20",
     "scipy>=1.13",
 ]
+# Cross-checking AEGIS recordings against PX4's own flight logs (ULog).
+# pyulog is BSD-3-Clause (https://github.com/PX4/pyulog).
+logs = [
+    "pyulog>=1.2",
+]
 dev = [
+    "pyulog>=1.2",
     "pytest>=8",
     "pytest-asyncio>=0.23",
     "httpx>=0.27",
@@ -71,5 +79,5 @@ strict = true
 files = ["backend/aegis"]
 
 [[tool.mypy.overrides]]
-module = ["mavsdk_grpc.*", "onnxruntime.*", "scipy.*", "cv2.*"]
+module = ["mavsdk_grpc.*", "onnxruntime.*", "scipy.*", "cv2.*", "pyulog.*"]
 ignore_missing_imports = true

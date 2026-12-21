@@ -413,7 +413,7 @@ def test_remote_command_clients_and_posture() -> None:
 
     good = levels()
     assert good["operator_token"] == good["mavlink_listener"] == good["cors"] == "ok"
-    assert good["mavsdk_grpc"] == "warning"  # a known exposure this release cannot close
+    assert good["mavsdk_grpc"] == "warning"  # listening addresses unknown (not passed in)
     assert levels(operator_token="short")["operator_token"] == "warning"
     placeholder = posture(
         operator_token="change-me",

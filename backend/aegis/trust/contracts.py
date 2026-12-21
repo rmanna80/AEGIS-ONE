@@ -49,13 +49,16 @@ class Criterion(_Model):
         description="alert_raised_within_s | alert_cleared_within_s | mission_phase_in | "
         "incident_packaged | incident_verifies | snapshot_labelled | no_alert_before_fault | "
         "incident_completeness_at_least | no_other_alerts | bridge_restarted | "
-        "flight_mode_throughout | vehicle_recovered"
+        "flight_mode_throughout | flight_mode_seen_within_s | no_aegis_commands | "
+        "vehicle_recovered"
     )
     allowed: list[str] | None = Field(
         default=None, description="no_other_alerts: alert codes the fault may also cause."
     )
     modes: list[str] | None = Field(
-        default=None, description="flight_mode_throughout: modes the autopilot may be in."
+        default=None,
+        description="flight_mode_throughout: modes the autopilot may be in. "
+        "flight_mode_seen_within_s: any of these modes must be reported within max_s.",
     )
     min_fraction: float | None = None
     code: str | None = None

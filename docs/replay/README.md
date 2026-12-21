@@ -77,6 +77,45 @@ cannot yet be put on one timeline.
   about whether the measurements were right. The audit log's own last hash still has no
   external anchor.
 
+## Cross-check against the autopilot's own log
+
+PX4 writes its own flight log (ULog) for each arming: in SITL under
+`$PX4_DIR/build/px4_sitl_default/rootfs/log/<date>/`, on hardware on the SD card.
+`scripts/ulog_check.py` compares an AEGIS recording with that log, using pyulog
+(BSD-3-Clause):
+
+```bash
+.venv/bin/python scripts/ulog_check.py                       # newest session, logs from the same time
+.venv/bin/python scripts/ulog_check.py --session data/generated/sessions/<id> --save
+.venv/bin/python scripts/ulog_check.py --recording flight.jsonl --ulog 04_27_55.ulg
+```
+
+- **Time:** the two are aligned on the autopilot's boot clock (`vehicle_time_s` in AEGIS,
+  the ULog timestamp in the log), never on wall-clock time. The check also searches for
+  the shift that best matches the positions and reports it (`best_fit_lag_s`), so the
+  alignment is measured, not assumed. Wall-clock time is used only to find which log
+  files belong to a recording.
+- **Positions:** AEGIS's positions against the log's, at AEGIS's sample times, outside any
+  injected fault (median, 95th percentile, maximum). Samples taken while a fault was
+  injected are reported separately: there the difference is the fault.
+- **Arming and flight-mode changes:** every change the log holds while AEGIS was
+  recording must appear in AEGIS's recording within 5 s; the delay is reported. Changes
+  missing from either side are listed.
+- **Autopilot warnings:** informational only. PX4 sends some warnings over MAVLink and
+  keeps others in its own log, so a warning missing from AEGIS's recording is not by
+  itself a fault. Recordings made before December 2026 hold no autopilot messages at all
+  (they were kept in memory only); AEGIS now records them.
+- **What agreement means:** AEGIS's view matched the autopilot's own record. Both come from
+  the same autopilot estimate, so it says nothing about whether that estimate matched the
+  world, and in a simulator both are simulated (the log's hardware field says `PX4_SITL`).
+
+First results (PX4 v1.17.0 SITL, December 2026): Demo 1's recording against PX4's log
+agreed to 6 cm (95th percentile, horizontal) with a best-fit lag of 0.00 s, and all 5
+arming and mode changes appeared in AEGIS 0.5 s (median) to 0.7 s (max) after PX4 logged
+them; the mode reaches AEGIS in the 1 Hz heartbeat, which accounts for most of that.
+During Demo 6's injected position faults AEGIS's copy differed from PX4's log by up to
+47 m, as intended. A trimmed copy of the Demo 1 pair is in `data/sample/ulog_crosscheck/`.
+
 ## Limits
 
 - **Playback is not reproduction.** It shows what was recorded. It does not re-run the

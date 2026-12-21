@@ -14,6 +14,7 @@ const PHASE_TONE: Partial<Record<MissionPhase, string>> = {
   blocked: "text-crit",
   failed: "text-crit",
   rejected: "text-crit",
+  interrupted: "text-warn",
 };
 
 function readToken(): string {

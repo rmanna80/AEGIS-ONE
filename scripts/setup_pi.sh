@@ -33,13 +33,13 @@ sudo apt-get install -y git curl ca-certificates python3 python3-venv
 if python3 -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 12) else 1)'; then
   python3 -m venv .venv
   .venv/bin/pip install --upgrade pip
-  .venv/bin/pip install -e '.[perception]'
+  .venv/bin/pip install -e '.[perception,logs]'
 else
   echo "System Python is older than 3.12; using uv to provide one."
   command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
   export PATH="$HOME/.local/bin:$PATH"
   uv venv --python 3.12 .venv
-  uv pip install --python .venv/bin/python -e '.[perception]'
+  uv pip install --python .venv/bin/python -e '.[perception,logs]'
 fi
 bash scripts/get_detector_model.sh || echo 'Model download failed; object detection stays off until it succeeds.' >&2
 

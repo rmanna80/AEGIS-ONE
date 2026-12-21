@@ -68,6 +68,17 @@ compass_params() {  # $1 = gazebo | builtin
   fi
 }
 
+# Simulator-only test settings, applied to every launch of this script:
+#  - SYS_FAILURE_EN=1 lets AEGIS TRUST scenarios use PX4's own failure injection
+#    (MAV_CMD_INJECT_FAILURE). PX4 refuses failure injection without it. Never set this on
+#    a real vehicle.
+#  - COM_LOW_BAT_ACT=3: Return at critical battery, Land at emergency. PX4's default (0)
+#    only warns. With 3, a battery failure exercises PX4's own failsafe, which is what the
+#    autopilot-battery-failsafe scenario checks AEGIS shows without interfering.
+# Override either by exporting PX4_PARAM_<NAME> before running this script.
+export PX4_PARAM_SYS_FAILURE_EN="${PX4_PARAM_SYS_FAILURE_EN:-1}"
+export PX4_PARAM_COM_LOW_BAT_ACT="${PX4_PARAM_COM_LOW_BAT_ACT:-3}"
+
 # Companion computer: when AEGIS_COMPANION_IP is set, every launch also sends this
 # simulator's MAVLink there (see scripts/link_companion.sh and docs/raspberry-pi). The
 # link belongs to the running simulator, so it has to be added again after each start;

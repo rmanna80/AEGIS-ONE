@@ -61,8 +61,10 @@ MAVSDK port firewall script. Four defects found by the new scenarios were fixed 
 1. Suites and repeats are done. Next: a results view on the dashboard.
 2. More faults: packet loss, sensor dropout, storage full, CPU and memory pressure (delay,
    GNSS loss and a bridge crash are done).
-3. Faults that reach the simulated vehicle (PX4 failure injection, simulator-side GNSS
-   loss), kept inside the simulator.
+3. Faults that reach the simulated vehicle: PX4's own failure injection is in
+   (`autopilot_battery_empty`, scenario `autopilot-battery-failsafe`). GNSS loss inside the
+   simulator (`autopilot_gps_off`) needs PX4 v1.18 SITL; v1.17's built-in simulator does
+   not apply it.
 4. Crash tests: the MAVSDK bridge crash is done. Next: the backend itself and the camera
    bridge, mid-flight; measure detection, recovery and what the record lost.
 5. The existing demos (1 to 6) expressed as scenarios, so there is one test format.
@@ -77,10 +79,24 @@ never averaged away.
 
 ### Phase 12: cybersecurity and distributed trust
 
-MAVSDK server bound to localhost; MAVLink 2 signing; device identity and signed incident
+MAVSDK server bound to localhost (done December 2026 where the bundled server supports
+it); MAVLink 2 signing (PX4 v1.18 has standard signing; needs a MAVSDK server that can
+sign, or a signing MAVLink router in between); device identity and signed incident
 manifests; an external anchor for the audit log; authenticated links between the companion
 computer and the ground station. Test tooling stays inside the simulator and the owner's
 own devices.
+
+### Moving to PX4 v1.18
+
+PX4 v1.18.0 is the current stable release (see `docs/RESEARCH.md`). Moving the pin in
+`scripts/versions.env` means rebuilding PX4 on the owner's PC and re-running Demos 1 to 6,
+the TRUST suites and the Pi runs, because every result so far was measured on v1.17.0.
+
+### Assurance argument as GSN
+
+Draw the hazard, requirement and evidence links (already in `assurance/`) as a Goal
+Structuring Notation argument (GSN Community Standard v3), with open hazards shown as
+undeveloped goals. Presentation only; it adds no evidence.
 
 ### Phase 13: continuous validation
 
@@ -124,8 +140,10 @@ prospective users. No market opportunity is claimed until those interviews have 
 - Tracker has no appearance model: an occlusion longer than the coast limit produces a new ID,
   and double detections can create a duplicate track.
 - Coast limit is counted in processed frames, so its duration depends on inference speed.
-- Detection model licence is AGPL-3.0 (Ultralytics). Fine for private research; check it before
-  distributing a product. The backend interface accepts any compatible ONNX model.
+- Detection model licence is AGPL-3.0 (Ultralytics). Ultralytics says using its models without
+  open-sourcing the whole project needs its Enterprise License, including internal tools
+  (docs/RESEARCH.md). Check it before any commercial or closed use. The backend interface
+  accepts any compatible ONNX model.
 - No user-defined object classes yet (needs a fine-tuned model).
 - Camera frames claiming `physical` provenance are refused until Phase 7.
 - Gazebo with the camera ran at about 0.3x real time on the owner's WSL2 machine; the cause

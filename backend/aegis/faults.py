@@ -9,10 +9,14 @@ Every altered snapshot carries the names of the active faults in
 ``injected_faults``, on screen and in recordings, so injected data is never
 mistaken for what the simulator reported.
 
-The one exception to "telemetry only" is ``external_hold``, which asks the
+The exceptions to "telemetry only" are ``external_hold``, which asks the
 simulated autopilot to Hold without recording it as an operator command, to
-exercise the unexpected-mode detector. It is refused unless the vehicle is an
-attested simulator.
+exercise the unexpected-mode detector, ``bridge_crash``, and the ``autopilot_*``
+kinds, which use PX4's own failure injection (MAV_CMD_INJECT_FAILURE) so that the
+failure reaches the simulated vehicle and PX4's failsafes respond. All of them are
+refused unless the vehicle is an attested simulator, and PX4 itself refuses failure
+injection unless its SYS_FAILURE_EN parameter is set (scripts/run_px4.sh sets it for
+simulation only).
 """
 
 from __future__ import annotations
@@ -37,9 +41,18 @@ KINDS = {
     "external_hold": "Hold commanded outside the operator's command path (simulator only).",
     "bridge_crash": "Kill AEGIS's MAVSDK bridge process; AEGIS must notice and restart it. "
     "The autopilot is not touched and keeps flying (simulator only).",
+    "autopilot_battery_empty": "PX4 failure injection: the simulated battery reports empty "
+    "for duration_s, then normal. PX4's own battery failsafe responds (simulator only).",
+    "autopilot_gps_off": "PX4 failure injection: the simulated GNSS receiver stops for "
+    "duration_s. Needs a simulator that applies it (PX4 v1.18 SITL; v1.17 SIH does not).",
+}
+# Failures injected into the simulated autopilot: kind -> (MAVSDK FailureUnit, FailureType).
+AUTOPILOT_FAILURES = {
+    "autopilot_battery_empty": ("SYSTEM_BATTERY", "OFF"),
+    "autopilot_gps_off": ("SENSOR_GPS", "OFF"),
 }
 # Faults that are not alterations of the telemetry copy; the API carries them out.
-NOT_TELEMETRY = {"external_hold", "bridge_crash"}
+NOT_TELEMETRY = {"external_hold", "bridge_crash", *AUTOPILOT_FAILURES}
 HISTORY_S = 60.0  # how far back "delay" can reach
 
 

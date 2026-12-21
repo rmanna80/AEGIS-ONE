@@ -62,6 +62,9 @@ class MissionPhase(StrEnum):
     BLOCKED = "blocked"  # AEGIS commanded Hold: route blocked or depth sensing lost
     FAILED = "failed"
     REJECTED = "rejected"  # failed validation or authorisation; nothing was sent
+    # The autopilot left Mission mode by itself (one of its failsafes, or another ground
+    # station). AEGIS stops supervising and sends nothing until the operator acts.
+    INTERRUPTED = "interrupted"
 
 
 class MissionStatus(_Model):

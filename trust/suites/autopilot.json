@@ -1,0 +1,9 @@
+{
+  "schema": "aegis.trust-suite/1",
+  "id": "autopilot",
+  "title": "Failures injected into the simulated autopilot (PX4 failure injection)",
+  "scenarios": [
+    "trust/scenarios/autopilot_battery_failsafe.json"
+  ],
+  "repeats": 3
+}

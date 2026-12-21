@@ -40,8 +40,8 @@ from aegis.anomaly import AnomalyMonitor
 from aegis.config import OperatingMode, Settings
 from aegis.contracts import Alert, Provenance, Severity
 from aegis.device import DeviceMonitor
+from aegis.faults import AUTOPILOT_FAILURES, FaultInjector, FaultRequest
 from aegis.faults import KINDS as FAULT_KINDS
-from aegis.faults import FaultInjector, FaultRequest
 from aegis.fleet import Fleet, route_conflicts, route_legs
 from aegis.hardware import inventory as hardware_inventory
 from aegis.hardware import operation_class
@@ -60,7 +60,7 @@ from aegis.replay.incidents import IncidentManager
 from aegis.replay.manifest import session_manifest, write_session_manifest
 from aegis.replay.timeline import build_timeline
 from aegis.sar.review import ReviewRequest
-from aegis.security import AuditLog, SecurityMonitor, posture
+from aegis.security import AuditLog, SecurityMonitor, listening_addresses, posture
 from aegis.watchdog import StallWatchdog, system_snapshot
 
 if TYPE_CHECKING:
@@ -547,6 +547,7 @@ def create_app(
             "system": system_snapshot(),
             "vehicle_connected": bool(state and state.connected),
             "bridge_restarts": getattr(hub.source, "bridge_restarts", None),
+            "aegis_commands_sent": getattr(hub.source, "commands_sent", None),
         }
 
     @app.get("/api/system")
@@ -770,6 +771,13 @@ def create_app(
         """Health of the computer running this backend (temperature, power, storage)."""
         return device.snapshot
 
+    # MAVSDK bridge gRPC ports of this backend's vehicles (none when replaying a recording).
+    grpc_ports = (
+        []
+        if settings.mode is OperatingMode.REPLAY
+        else [settings.mavsdk_grpc_port + i for i in range(max(1, settings.fleet_size))]
+    )
+
     @app.get("/api/security")
     async def security_status() -> dict[str, Any]:
         """Configuration posture, authentication failures, the audit log's state, the
@@ -784,6 +792,8 @@ def create_app(
                 mode=settings.mode.value,
                 host=settings.host,
                 signing=signer.fingerprint if signer is not None else None,
+                grpc_ports=grpc_ports,
+                grpc_listening=listening_addresses(grpc_ports),
             ),
             "device": device.snapshot,
             "auth_failures_recent": security.recent_failures(),
@@ -800,7 +810,11 @@ def create_app(
             "anomaly": anomaly.status() if anomaly is not None else {"enabled": False},
             "faults": {
                 "enabled": injector is not None,
-                "active": injector.active() if injector is not None else [],
+                "active": (injector.active() if injector is not None else [])
+                + [
+                    {"kind": kind, "target": "simulated autopilot (PX4 failure injection)"}
+                    for kind in autopilot_failures
+                ],
                 "kinds": FAULT_KINDS,
             },
         }
@@ -816,6 +830,38 @@ def create_app(
             raise HTTPException(409, "Fault injection needs an attested simulator.")
         return injector
 
+    # PX4 failure injections in force: kind -> the task that restores normal after duration_s.
+    autopilot_failures: dict[str, asyncio.Task[None]] = {}
+
+    async def set_autopilot_failure(kind: str, failure: str) -> None:
+        inject = getattr(hub.source, "inject_autopilot_failure_for_test", None)
+        if inject is None:
+            raise HTTPException(409, "This vehicle adapter cannot inject autopilot failures.")
+        try:
+            await asyncio.wait_for(inject(AUTOPILOT_FAILURES[kind][0], failure), 20.0)
+        except (RuntimeError, TimeoutError) as exc:
+            raise HTTPException(409, str(exc) or "The autopilot did not answer.") from exc
+
+    async def start_autopilot_failure(request: FaultRequest) -> None:
+        kind = request.kind
+        if kind in autopilot_failures:
+            raise HTTPException(409, f"{kind} is already in force.")
+        await set_autopilot_failure(kind, AUTOPILOT_FAILURES[kind][1])
+
+        async def restore() -> None:
+            try:
+                await asyncio.sleep(request.duration_s)
+                await set_autopilot_failure(kind, "OK")
+                log.warning("FAULT ENDED: %s (autopilot told to resume normal)", kind)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("Could not end the autopilot failure %s", kind)
+            finally:
+                autopilot_failures.pop(kind, None)
+
+        autopilot_failures[kind] = asyncio.create_task(restore(), name=f"restore-{kind}")
+
     @app.post("/api/faults")
     async def inject_fault(
         request: FaultRequest, executor: MissionExecutor = operator
@@ -827,6 +873,8 @@ def create_app(
             if simulate is None:
                 raise HTTPException(409, "This vehicle adapter cannot simulate an outside command.")
             await simulate()
+        elif request.kind in AUTOPILOT_FAILURES:
+            await start_autopilot_failure(request)
         elif request.kind == "bridge_crash":
             crash = getattr(hub.source, "crash_bridge_for_test", None)
             if crash is None:
@@ -851,6 +899,10 @@ def create_app(
     @app.delete("/api/faults")
     async def clear_faults(_: MissionExecutor = operator) -> dict[str, Any]:
         require_injector().clear()
+        for kind, task in list(autopilot_failures.items()):
+            task.cancel()
+            autopilot_failures.pop(kind, None)
+            await set_autopilot_failure(kind, "OK")
         security.outcome("fault_injection", "cleared")
         return {"active": []}
 

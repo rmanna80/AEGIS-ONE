@@ -297,9 +297,25 @@ Remove-NetFirewallRule -DisplayName "AEGIS ping test"
 
 ## Part 5: Close the MAVSDK control port to the network
 
-The MAVSDK server listens on port 50051 on every network interface, and it cannot be told
-not to. Anyone on your network who can reach it can command the autopilot without the
-operator token. Close it to other computers:
+The MAVSDK server's control port (50051) has no authentication: anyone who can reach it can
+command the autopilot without the operator token. Since December 2026 AEGIS starts it
+listening on 127.0.0.1 only. That needs mavsdk-grpc 4.6 or later, so after pulling,
+reinstall once:
+
+```bash
+cd ~/AEGIS-ONE
+.venv/bin/pip install -e '.[perception,logs]'
+```
+
+Then, with the backend running, check what it listens on (on the Pi):
+
+```bash
+ss -ltn | grep 50051        # expect 127.0.0.1:50051, not 0.0.0.0:50051
+```
+
+The dashboard's Security panel shows the same thing (`mavsdk_grpc`), read from the
+socket table. Keep the firewall rule as a second layer, and as the only one if the check
+shows 0.0.0.0:
 
 ```bash
 sudo bash scripts/lock_mavsdk_port.sh

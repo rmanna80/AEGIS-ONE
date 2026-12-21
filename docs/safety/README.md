@@ -16,18 +16,19 @@ aircraft, and nothing here is evidence that one would be safe to fly.
 | Missions are checked before they are sent | Waypoints, legs and the return leg must stay inside the geofence and altitude limits | `missions.validate_mission` |
 | The geofence is enforced by the autopilot | The fence polygon is uploaded to PX4; AEGIS only monitors it | `px4_sitl.py`, `safety.py` |
 | Do not trust acknowledgements | Mission start is confirmed by observing PX4's flight mode, with bounded retries | `px4_sitl.py` |
-| Unreachable waypoints do not hang forever | Per-leg timeout, then Hold and a `stalled` status | `px4_sitl._supervise_mission` |
+| Unreachable waypoints do not hang forever | Per-leg timeout, then Hold and a `stalled` status, but only while the autopilot is flying the mission | `px4_sitl._supervise_mission` |
+| The autopilot's own failsafes are never overridden | AEGIS's automatic Holds (stalled mission, fleet separation, blocked route) are sent only while PX4 is in Mission mode. If PX4 leaves the mission by itself (battery, geofence or link-loss failsafe, or another ground station), AEGIS reports `interrupted` and sends nothing; only the operator can take over. Added December 2026 after a stalled-mission or separation Hold was found able to stop a PX4 emergency landing (R-FS-1, H-11). | `px4_sitl.hold`, `px4_sitl._supervise_mission`, `tests/test_px4_failsafe_respect.py` |
 | Monitors advise; the one automatic action is to stop | Alerts for link loss, stale data, battery, GNSS, estimator, geofence and obstacles. When the route ahead is blocked or depth sensing is lost during a mission, AEGIS requests PX4's Hold mode once and reports `blocked`. It never steers or resumes; the operator plans a detour or intervenes. Can be turned off with `AEGIS_NAV_AUTO_HOLD=false`. | `safety.py`, `navigation/service.py` |
 | Routes are checked against obstacles before upload | A mission passing within the clearance distance (3 m) of a known or mapped obstacle is refused and never sent | `navigation/planner.py`, `api.py` |
 | Detections are for a person to judge | Heat-source candidates start `unreviewed`; only an authenticated operator decision makes one `confirmed` or `dismissed`. Descriptions give size and temperature, never identity. | `sar/candidates.py`, `api.py` |
 | Finding something never moves the vehicle | The search service is constructed without the mission executor, so it has no way to command the vehicle; a candidate or a confirmation triggers no flight action. Tests assert no command is issued. | `api.build_sar`, `sar/service.py`, `tests/test_sar.py` |
 | Vehicles do not coordinate on their own | Each vehicle flies only a mission the operator submitted to it. There is no vehicle-to-vehicle tasking and no following. | `fleet.py`, `api.py` |
 | Routes of different vehicles are kept apart | A mission passing within 10 m of a route another vehicle is flying, without 5 m of height between them, is refused before upload. Timing is ignored, which refuses some safe routes and never accepts a route on the hope of a miss. | `fleet.route_conflicts` |
-| Two vehicles that get too close are stopped, not steered | Within 6 m horizontally and 4 m vertically, AEGIS requests Hold for both, once per encounter, and reports `blocked`. Warning from 12 m / 6 m. Can be turned off with `AEGIS_FLEET_AUTO_HOLD=false`. | `fleet.check_separation` |
+| Two vehicles that get too close are stopped, not steered | Within 6 m horizontally and 4 m vertically, AEGIS requests Hold for each one that is flying its mission, once per encounter, and reports `blocked`. A vehicle in one of PX4's own modes (Land, Return) is not held; the critical alert stays up for the operator. Warning from 12 m / 6 m. Can be turned off with `AEGIS_FLEET_AUTO_HOLD=false`. | `fleet.check_separation`, `px4_sitl.hold` |
 | The operator can stop everything at once | Hold all commands every connected vehicle and reports per vehicle | `api.py`, `FleetPanel.tsx` |
 | Anomaly detection advises and never acts | The anomaly monitor reads telemetry and raises alerts. It is built without the mission executor, so it cannot command the vehicle or interfere with the autopilot's own failsafes. | `anomaly.py`, `tests/test_security.py` |
 | Commands leave a record that shows tampering | Every command request and outcome is appended to a hash-chained audit log; the token is never written | `security.AuditLog`, `scripts/verify_audit.py` |
-| Test faults cannot be mistaken for real data or reach a real vehicle | Fault injection is off by default, needs the operator token and an attested simulator, alters only AEGIS's copy of telemetry, and labels every altered snapshot | `faults.py`, `api.py` |
+| Test faults cannot be mistaken for real data or reach a real vehicle | Fault injection is off by default, needs the operator token and an attested simulator, alters only AEGIS's copy of telemetry, and labels every altered snapshot. The `autopilot_*` faults use PX4's own failure injection in the simulator, which PX4 also refuses unless `SYS_FAILURE_EN=1` (set by `scripts/run_px4.sh` only). | `faults.py`, `api.py` |
 
 ## Limits of these mechanisms
 
@@ -98,13 +99,19 @@ inventory and the list of what is missing are in
   commanded by that process.
 - Hardware-in-the-loop is treated like flight, not like simulation, and is not implemented.
 - Fault injection only works against an attested simulator. It alters AEGIS's copy of the
-  data, except for two process faults: `external_hold` (asks the simulated autopilot to
-  Hold) and `bridge_crash` (kills AEGIS's own MAVSDK bridge process, which AEGIS must notice
-  and restart). Neither touches a physical system.
-- The MAVSDK control port listens on every network interface and the bundled server cannot
-  be restricted. `scripts/lock_mavsdk_port.sh` closes it to other computers with a firewall
-  rule. Until that is in place and checked from another computer, anyone on the network can
-  command a connected autopilot without the operator token.
+  data, except for these: `external_hold` (asks the simulated autopilot to Hold),
+  `bridge_crash` (kills AEGIS's own MAVSDK bridge process, which AEGIS must notice and
+  restart), and `autopilot_battery_empty` / `autopilot_gps_off` (PX4's own failure
+  injection in the simulator, ended automatically after `duration_s`). None touches a
+  physical system. Never set `SYS_FAILURE_EN` on a real vehicle.
+- The MAVSDK control port has no authentication. Since December 2026 AEGIS starts the
+  bundled server listening on 127.0.0.1 only, when the server supports
+  `--grpc-bind-address` (mavsdk-grpc 4.6.0's does), and the security panel shows the
+  addresses it actually listens on, read from the socket table. With an older server it
+  listens on every interface: then `scripts/lock_mavsdk_port.sh` closes it to other
+  computers with a firewall rule, which is worth keeping as a second layer anyway.
+- MAVLink between AEGIS and the autopilot is not signed. PX4 v1.17 has no signing; PX4
+  v1.18 has standard signing, but the bundled MAVSDK server cannot sign yet.
 - A physical camera is a bench camera: its detections are never placed in the world or
   used for control, and its video is not saved unless the operator turns that on.
 

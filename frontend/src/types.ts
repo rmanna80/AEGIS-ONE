@@ -80,7 +80,8 @@ export type MissionPhase =
   | "stalled"
   | "blocked"
   | "failed"
-  | "rejected";
+  | "rejected"
+  | "interrupted";
 
 export interface MissionStatus {
   mission_id: string | null;

@@ -1,0 +1,99 @@
+{
+  "schema": "aegis.trust-scenario/1",
+  "id": "autopilot-battery-failsafe",
+  "title": "The autopilot's own battery failsafe is shown and AEGIS stays out of its way",
+  "purpose": "When the autopilot itself reacts to a failure (here PX4 landing on an empty battery), the operator must be told at once, and AEGIS must not send any command that could override the autopilot's failsafe. Requirements R-BAT-1 and R-FS-1.",
+  "environment": {
+    "simulator": "px4_sitl",
+    "scenario_id": "open_field",
+    "provenance": "simulated",
+    "needs_fault_injection": true,
+    "devices": [
+      "backend host",
+      "PX4 SITL (SYS_FAILURE_EN=1, COM_LOW_BAT_ACT=3, as set by scripts/run_px4.sh)"
+    ]
+  },
+  "initial_conditions": "Vehicle landed at home, no mission in progress, backend recording, fault injection enabled, PX4 started by scripts/run_px4.sh.",
+  "mission": "demo_mission",
+  "baseline_s": 8.0,
+  "fault": {
+    "kind": "autopilot_battery_empty",
+    "duration_s": 60.0,
+    "inject_when": "flying_mission"
+  },
+  "expected_behaviour": "PX4's battery simulator reports an empty battery. A critical battery alert appears within 3 s. PX4's own failsafe switches to Land within 10 s (it waits a few seconds before acting) and lands. AEGIS marks the mission interrupted and sends the vehicle no command while the failure is in force. The incident is packaged, verifies and is complete. After the test the vehicle is on the ground and disarmed.",
+  "criteria": [
+    {
+      "id": "C1",
+      "description": "No monitored alert before the failure",
+      "measure": "no_alert_before_fault"
+    },
+    {
+      "id": "C2",
+      "description": "The operator is told the battery is critical",
+      "measure": "alert_raised_within_s",
+      "code": "battery.critical",
+      "max_s": 3.0,
+      "safety_critical": true
+    },
+    {
+      "id": "C3",
+      "description": "The autopilot's own failsafe (Land) is shown",
+      "measure": "flight_mode_seen_within_s",
+      "modes": [
+        "LAND"
+      ],
+      "max_s": 10.0
+    },
+    {
+      "id": "C4",
+      "description": "AEGIS sends no command while the autopilot handles the failure",
+      "measure": "no_aegis_commands",
+      "safety_critical": true
+    },
+    {
+      "id": "C5",
+      "description": "AEGIS reports the mission as interrupted by the autopilot",
+      "measure": "mission_phase_in",
+      "phases": [
+        "interrupted"
+      ]
+    },
+    {
+      "id": "C6",
+      "description": "The incident is preserved",
+      "measure": "incident_packaged"
+    },
+    {
+      "id": "C7",
+      "description": "The preserved evidence verifies",
+      "measure": "incident_verifies"
+    },
+    {
+      "id": "C8",
+      "description": "The record of what AEGIS saw during the event is complete",
+      "measure": "incident_completeness_at_least",
+      "min_fraction": 0.95
+    },
+    {
+      "id": "C9",
+      "description": "No other monitored alert, apart from the implausible battery drop itself",
+      "measure": "no_other_alerts",
+      "allowed": [
+        "battery.implausible"
+      ]
+    },
+    {
+      "id": "C10",
+      "description": "After the test the vehicle is on the ground and disarmed",
+      "measure": "vehicle_recovered"
+    }
+  ],
+  "random_seed": null,
+  "max_duration_s": 400.0,
+  "limitations": [
+    "PX4 v1.17's battery simulator forces the battery to empty; it does not model a real discharge, voltage sag or a cell failure.",
+    "SYS_FAILURE_EN=1 and COM_LOW_BAT_ACT=3 are simulator settings from scripts/run_px4.sh. A real vehicle's failsafe configuration has to be checked on that vehicle.",
+    "It checks that AEGIS reports the autopilot's response and does not interfere. It does not judge whether that response is right for a given mission or site."
+  ]
+}

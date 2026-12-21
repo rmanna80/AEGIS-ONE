@@ -18,6 +18,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Protocol
 
+from aegis.faults import AUTOPILOT_FAILURES
 from aegis.trust.contracts import (
     Criterion,
     CriterionResult,
@@ -141,8 +142,13 @@ class Runner:
                 evidence=evidence,
                 limitations=scenario.limitations
                 + [
-                    "The fault is injected into AEGIS's copy of the telemetry; the vehicle "
-                    "itself keeps receiving correct data.",
+                    (
+                        "The fault is injected into the simulated autopilot with PX4's own "
+                        "failure injection; it reaches the simulated vehicle only."
+                        if scenario.fault.kind in AUTOPILOT_FAILURES
+                        else "The fault is injected into AEGIS's copy of the telemetry; the "
+                        "vehicle itself keeps receiving correct data."
+                    ),
                     "One run under one set of conditions. It does not show behaviour under "
                     "other conditions, and it is not a safety certification.",
                 ],
@@ -202,7 +208,9 @@ class Runner:
         # ---- fault and measurements
         fault = scenario.fault
         incidents_before = {i["incident_id"] for i in self.api.call("/api/incidents")["incidents"]}
-        restarts_before = self.api.call("/api/health").get("bridge_restarts")
+        health_before = self.api.call("/api/health")
+        restarts_before = health_before.get("bridge_restarts")
+        commands_before = health_before.get("aegis_commands_sent")
         self.api.call(
             "/api/faults", {"kind": fault.kind, "duration_s": fault.duration_s, **fault.parameters}
         )
@@ -211,6 +219,7 @@ class Runner:
         labelled = False
         seen: set[str] = set()
         modes: set[str] = set()
+        mode_first_seen: dict[str, float] = {}
         raised: dict[str, float] = {}
         cleared: dict[str, float] = {}
         # Each alert criterion watches one alert, or any of several (key -> codes).
@@ -232,7 +241,9 @@ class Runner:
             seen |= {code for code in active if code.startswith(MONITORED_PREFIXES)}
             state = snapshot["state"]
             if state and state.get("connected") and state.get("flight_mode"):
-                modes.add(str(state["flight_mode"]))  # only what the autopilot really reported
+                mode = str(state["flight_mode"])  # only what the autopilot really reported
+                modes.add(mode)
+                mode_first_seen.setdefault(mode, elapsed)
             for key, codes in watched.items():
                 on = bool(codes & active)
                 if on and key not in raised:
@@ -248,9 +259,19 @@ class Runner:
         measurements["snapshot_labelled_during_fault"] = labelled
         measurements["alerts_during_fault"] = sorted(seen)
         measurements["flight_modes_during_fault"] = sorted(modes)
+        measurements["flight_mode_first_seen_after_s"] = {
+            k: round(v, 2) for k, v in sorted(mode_first_seen.items(), key=lambda kv: kv[1])
+        }
         phase_after = self.api.call("/api/state")["mission"]["phase"]
         measurements["mission_phase_after_fault"] = phase_after
-        restarts_after = self.api.call("/api/health").get("bridge_restarts")
+        health_after = self.api.call("/api/health")
+        restarts_after = health_after.get("bridge_restarts")
+        commands_after = health_after.get("aegis_commands_sent")
+        measurements["aegis_commands_during_fault"] = (
+            None
+            if commands_before is None or commands_after is None
+            else commands_after - commands_before
+        )
         measurements["bridge_restarts_during_fault"] = (
             None
             if restarts_before is None or restarts_after is None
@@ -320,6 +341,10 @@ class Runner:
             return f"alert {alert_key(c)} clears within {c.max_s:g} s of the fault ending"
         if c.measure == "mission_phase_in":
             return f"mission phase is one of {c.phases}"
+        if c.measure == "flight_mode_seen_within_s":
+            return f"the autopilot reports one of {c.modes} within {c.max_s:g} s of the fault"
+        if c.measure == "no_aegis_commands":
+            return "AEGIS sends the vehicle no command while the fault is in force"
         if c.measure == "no_alert_before_fault":
             return (
                 f"no alert starting with {c.prefixes or list(MONITORED_PREFIXES)} before the fault"
@@ -405,6 +430,19 @@ class Runner:
                 return result(Status.INCONCLUSIVE, "no flight mode was reported")
             outside = sorted(set(reported) - set(c.modes or []))
             return result(Status.FAIL if outside else Status.PASS, f"modes reported: {reported}")
+        if c.measure == "flight_mode_seen_within_s":
+            first = m.get("flight_mode_first_seen_after_s", {})
+            times = [first[mode] for mode in (c.modes or []) if mode in first]
+            if not times:
+                return result(Status.FAIL, f"not seen; modes reported: {list(first) or 'none'}")
+            when = min(times)
+            ok = when <= (c.max_s or 0.0)
+            return result(Status.PASS if ok else Status.FAIL, f"seen after {when:.2f} s")
+        if c.measure == "no_aegis_commands":
+            count = m.get("aegis_commands_during_fault")
+            if count is None:
+                return result(Status.INCONCLUSIVE, "this backend does not count its commands")
+            return result(Status.PASS if count == 0 else Status.FAIL, f"{count} command(s)")
         if c.measure == "bridge_restarted":
             count = m["bridge_restarts_during_fault"]
             if count is None:

@@ -91,6 +91,60 @@
       ]
     },
     {
+      "id": "R-FS-1",
+      "safety_critical": true,
+      "statement": "AEGIS never overrides the autopilot's own failsafes: its automatic Holds (stalled mission, fleet separation, blocked route) are sent only while the autopilot is flying AEGIS's mission, and when the autopilot leaves the mission by itself AEGIS marks the mission interrupted and sends nothing until the operator acts.",
+      "verified_by": [
+        {
+          "kind": "unit_test",
+          "ref": "backend/tests/test_px4_failsafe_respect.py::test_automatic_hold_is_refused_while_the_autopilot_runs_its_failsafe"
+        },
+        {
+          "kind": "unit_test",
+          "ref": "backend/tests/test_px4_failsafe_respect.py::test_supervisor_steps_back_when_the_autopilot_leaves_the_mission"
+        },
+        {
+          "kind": "unit_test",
+          "ref": "backend/tests/test_px4_failsafe_respect.py::test_return_at_the_end_of_the_mission_is_not_an_interruption"
+        },
+        {
+          "kind": "unit_test",
+          "ref": "backend/tests/test_px4_failsafe_respect.py::test_stalled_mission_still_holds_in_mission_mode"
+        },
+        {
+          "kind": "scenario",
+          "ref": "autopilot-battery-failsafe",
+          "criterion": "C4"
+        },
+        {
+          "kind": "scenario",
+          "ref": "autopilot-battery-failsafe",
+          "criterion": "C5"
+        }
+      ]
+    },
+    {
+      "id": "R-BAT-1",
+      "safety_critical": true,
+      "statement": "A critical battery reported by the autopilot is alerted within 3 s, and the autopilot's own failsafe response (its flight mode) is shown.",
+      "verified_by": [
+        {
+          "kind": "unit_test",
+          "ref": "backend/tests/test_safety.py::test_battery_thresholds"
+        },
+        {
+          "kind": "scenario",
+          "ref": "autopilot-battery-failsafe",
+          "criterion": "C2"
+        },
+        {
+          "kind": "scenario",
+          "ref": "autopilot-battery-failsafe",
+          "criterion": "C3"
+        }
+      ]
+    },
+    {
       "id": "R-PROV-1",
       "safety_critical": true,
       "statement": "Vehicle data is labelled simulated only after the autopilot proves it is a simulator, physical when it answers without that proof, and unknown before either.",
@@ -322,6 +376,33 @@
       ]
     },
     {
+      "id": "R-EVID-4",
+      "safety_critical": false,
+      "statement": "An AEGIS recording can be cross-checked against the autopilot's own flight log (PX4 ULog) on the autopilot's clock: positions, arming and flight-mode changes are compared, and every disagreement is listed rather than averaged away.",
+      "verified_by": [
+        {
+          "kind": "unit_test",
+          "ref": "backend/tests/test_ulog_check.py::test_matching_views_agree_and_report_the_delay"
+        },
+        {
+          "kind": "unit_test",
+          "ref": "backend/tests/test_ulog_check.py::test_a_clock_offset_shows_up_as_lag_and_disagreement"
+        },
+        {
+          "kind": "unit_test",
+          "ref": "backend/tests/test_ulog_check.py::test_injected_faults_are_compared_separately"
+        },
+        {
+          "kind": "unit_test",
+          "ref": "backend/tests/test_ulog_check.py::test_missed_and_extra_events_are_listed"
+        },
+        {
+          "kind": "unit_test",
+          "ref": "backend/tests/test_ulog_check.py::test_real_px4_log_from_demo1"
+        }
+      ]
+    },
+    {
       "id": "R-FA-1",
       "safety_critical": false,
       "statement": "Normal flight raises no monitored alert, and an injected fault raises no alert other than the ones it should.",
@@ -403,9 +484,32 @@
       ]
     },
     {
+      "id": "R-SEC-4",
+      "safety_critical": true,
+      "statement": "The MAVSDK bridge's unauthenticated control port is started listening on this computer only (when the bundled server supports it), and the security posture reports the addresses it actually listens on, read from the socket table.",
+      "verified_by": [
+        {
+          "kind": "unit_test",
+          "ref": "backend/tests/test_mavsdk_bridge.py::test_server_started_with_local_bind_address"
+        },
+        {
+          "kind": "unit_test",
+          "ref": "backend/tests/test_mavsdk_bridge.py::test_old_server_falls_back_to_the_wrappers_start"
+        },
+        {
+          "kind": "unit_test",
+          "ref": "backend/tests/test_mavsdk_bridge.py::test_socket_table_parsing"
+        },
+        {
+          "kind": "unit_test",
+          "ref": "backend/tests/test_mavsdk_bridge.py::test_posture_reports_what_the_bridge_listens_on"
+        }
+      ]
+    },
+    {
       "id": "R-FAULT-1",
       "safety_critical": true,
-      "statement": "Fault injection works only when explicitly enabled and only against a proven simulator, and every altered snapshot is labelled.",
+      "statement": "Fault injection works only when explicitly enabled and only against a proven simulator (including failures injected into the simulated autopilot, which PX4 also refuses unless SYS_FAILURE_EN is set), and every altered snapshot is labelled.",
       "verified_by": [
         {
           "kind": "unit_test",
@@ -423,6 +527,10 @@
           "kind": "scenario",
           "ref": "stale-telemetry-detection",
           "criterion": "C3"
+        },
+        {
+          "kind": "unit_test",
+          "ref": "backend/tests/test_px4_failsafe_respect.py::test_autopilot_failure_injection"
         }
       ]
     },

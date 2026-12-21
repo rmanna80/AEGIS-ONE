@@ -43,7 +43,13 @@ def host_findings() -> list[Finding]:
     ]
 
 
-_ACTIVE_PHASES = {MissionPhase.UPLOADING, MissionPhase.ACTIVE, MissionPhase.RETURNING}
+# Phases in which the vehicle may be flying a mission's route (geofence is evaluated).
+_ACTIVE_PHASES = {
+    MissionPhase.UPLOADING,
+    MissionPhase.ACTIVE,
+    MissionPhase.RETURNING,
+    MissionPhase.INTERRUPTED,
+}
 
 
 class TelemetryHub:
@@ -76,6 +82,7 @@ class TelemetryHub:
         self._subscribers: set[asyncio.Queue[dict[str, Any]]] = set()
         self._task: asyncio.Task[None] | None = None
         self._recording_open = False
+        self._messages_recorded_until = 0.0  # received_at of the last recorded status text
         self.ticks = 0
         self._host_findings: list[Finding] = []
         self._last_available_mb = memory_available_mb() or 0
@@ -154,6 +161,19 @@ class TelemetryHub:
             next_tick += self.period_s
             await asyncio.sleep(max(0.0, next_tick - time.monotonic()))
 
+    def _record_autopilot_messages(self, state: VehicleState) -> None:
+        """Record autopilot status texts that arrived since the last tick. vehicle_time_s is
+        the autopilot clock of this tick's state: up to one tick after the text arrived
+        (STATUSTEXT itself carries no timestamp)."""
+        assert self.recorder is not None
+        for message in list(getattr(self.source, "messages", ())):
+            if message.received_at_unix_s <= self._messages_recorded_until:
+                continue
+            data = message.model_dump(mode="json")
+            data["vehicle_time_s"] = state.vehicle_time_s
+            self.recorder.record_event("autopilot_message", data)
+            self._messages_recorded_until = message.received_at_unix_s
+
     async def tick(self) -> None:
         """One sample / evaluate / record / broadcast cycle (public for tests)."""
         state = await self.source.get_state()
@@ -202,6 +222,7 @@ class TelemetryHub:
             # Alerts are recorded even while the link is down - that is when they matter.
             for alert in changed:
                 self.recorder.record_event("alert", alert.model_dump(mode="json"))
+            self._record_autopilot_messages(state)
 
         if self.ticks % max(1, round(10.0 / self.period_s)) == 0:
             rtf = state.sim_real_time_factor

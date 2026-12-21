@@ -151,6 +151,70 @@ class SecurityMonitor:
         return found
 
 
+TCP_LISTEN = "0A"
+
+
+def _proc_address(hex_address: str) -> str:
+    """An address from /proc/net/tcp{,6} (little-endian hex words) as text."""
+    raw = bytes.fromhex(hex_address)
+    if len(raw) == 4:
+        return str(ipaddress.IPv4Address(raw[::-1]))
+    words = b"".join(raw[i : i + 4][::-1] for i in range(0, 16, 4))
+    address = ipaddress.IPv6Address(words)
+    return str(address.ipv4_mapped or address)
+
+
+def listening_addresses(ports: list[int], proc_net: Path = Path("/proc/net")) -> list[str] | None:
+    """Local addresses with a TCP socket listening on any of `ports`, read from the
+    kernel's socket table (Linux). None when the table cannot be read."""
+    found: list[str] = []
+    readable = False
+    for name in ("tcp", "tcp6"):
+        try:
+            lines = (proc_net / name).read_text().splitlines()[1:]
+        except OSError:
+            continue
+        readable = True
+        for line in lines:
+            fields = line.split()
+            if len(fields) < 4 or fields[3] != TCP_LISTEN:
+                continue
+            hex_address, _, hex_port = fields[1].partition(":")
+            if int(hex_port, 16) in ports:
+                found.append(f"{_proc_address(hex_address)}:{int(hex_port, 16)}")
+    return sorted(set(found)) if readable else None
+
+
+def _grpc_check(listening: list[str] | None, ports: list[int]) -> tuple[str, str]:
+    port_text = ", ".join(str(p) for p in ports) or "50051"
+    firewall = (
+        "Anything that can reach it can command the autopilot without the operator token. "
+        "Block it from other computers with: sudo bash scripts/lock_mavsdk_port.sh (then "
+        "check from another computer: nc -zv <this computer's address> 50051 must fail)."
+    )
+    if listening is None:
+        return "warning", (
+            f"Could not read which addresses the MAVSDK bridge's control port ({port_text}) "
+            "listens on (no /proc/net/tcp). It has no authentication; if it listens on the "
+            "network, " + firewall[0].lower() + firewall[1:]
+        )
+    if not listening:
+        return "info", (
+            f"The MAVSDK bridge's control port ({port_text}) is not listening right now "
+            "(no autopilot link has been started)."
+        )
+    exposed = [a for a in listening if not is_loopback(a.rsplit(":", 1)[0])]
+    if exposed:
+        return "warning", (
+            "The MAVSDK bridge's control port listens on " + ", ".join(exposed) + ", without "
+            "authentication. " + firewall + " A firewall rule is not visible to this check."
+        )
+    return "ok", (
+        "The MAVSDK bridge's control port listens on " + ", ".join(listening) + " only, so "
+        "other computers cannot reach it (read from this computer's socket table)."
+    )
+
+
 def posture(
     *,
     operator_token: str | None,
@@ -161,6 +225,8 @@ def posture(
     mode: str,
     host: str = "127.0.0.1",
     signing: str | None = None,
+    grpc_ports: list[int] | None = None,
+    grpc_listening: list[str] | None = None,
 ) -> list[dict[str, str]]:
     """Checks of this installation's configuration. level: ok | info | warning."""
     checks: list[dict[str, str]] = []
@@ -217,22 +283,14 @@ def posture(
             "Needed when the simulated autopilot runs on another machine (a companion-computer "
             "setup); otherwise set AEGIS_PX4_URL=udpin://127.0.0.1:14540.",
         )
-    add(
-        "mavsdk_grpc",
-        "warning",
-        "The bundled MAVSDK server opens its control port (50051) on every network interface "
-        "without authentication, and has no option to restrict it. Anything that can reach "
-        "it can command the autopilot without the operator token. Block it from other "
-        "computers with: sudo bash scripts/lock_mavsdk_port.sh (then check from another "
-        "computer: nc -zv <this computer's address> 50051 must fail). This check cannot see "
-        "the firewall, so it stays a warning. WSL2's default networking does not expose it.",
-    )
+    add("mavsdk_grpc", *_grpc_check(grpc_listening, grpc_ports or []))
     add(
         "mavlink_signing",
         "info",
         "MAVLink messages between AEGIS and the autopilot are not signed. PX4 v1.17 has no "
-        "MAVLink 2 signing, so it cannot be turned on with this autopilot version. "
-        "Acceptable on one machine or a wired LAN; a radio link would need it.",
+        "MAVLink 2 signing; PX4 v1.18 added standard signing (SETUP_SIGNING, key on the SD "
+        "card), but the bundled MAVSDK server offers no signing option, so AEGIS cannot "
+        "sign yet. Acceptable on one machine or a wired LAN; a radio link would need it.",
     )
     if signing is None:
         add(
