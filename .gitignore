@@ -10,6 +10,7 @@ frontend/dist/
 .env
 data/generated/
 *.ulg
+!data/sample/ulog_crosscheck/*.ulg
 .vscode/
 .DS_Store
 models/
