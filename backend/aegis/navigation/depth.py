@@ -86,7 +86,8 @@ def body_to_enu_matrix(q_wxyz: tuple[float, float, float, float]) -> NDArray[np.
     ]
     ned = np.array(columns, dtype=np.float64).T  # columns are body axes expressed in NED
     ned_to_enu = np.array([[0.0, 1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, -1.0]])
-    return ned_to_enu @ ned
+    body_to_enu: NDArray[np.float64] = ned_to_enu @ ned
+    return body_to_enu
 
 
 def pose_from_state(state: VehicleState) -> Pose | None:

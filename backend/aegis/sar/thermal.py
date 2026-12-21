@@ -113,7 +113,8 @@ class HeatSources:
             np.sin(east * 0.11 + 0.7) * np.cos(north * 0.07 - 0.3)
             + 0.5 * np.sin(east * 0.31 + north * 0.23)
         ) / 1.5
-        return (self.ambient_c + self.ground_variation_c * pattern).astype(np.float32)
+        ground: Image = (self.ambient_c + self.ground_variation_c * pattern).astype(np.float32)
+        return ground
 
     def apply(self, east: NDArray[np.float64], north: NDArray[np.float64], image: Image) -> None:
         """Overwrite pixels whose ground point lies inside a heat source's footprint."""
