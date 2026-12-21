@@ -211,9 +211,18 @@ class Runner:
         health_before = self.api.call("/api/health")
         restarts_before = health_before.get("bridge_restarts")
         commands_before = health_before.get("aegis_commands_sent")
-        self.api.call(
-            "/api/faults", {"kind": fault.kind, "duration_s": fault.duration_s, **fault.parameters}
+        answer = self.api.call(
+            "/api/faults",
+            {"kind": fault.kind, "duration_s": fault.duration_s, **fault.parameters},
+            check=False,
         )
+        if isinstance(answer, dict) and "http_error" in answer:
+            # Refused (for example PX4 does not apply this failure in this simulator). Put
+            # the vehicle down before reporting: never leave it flying the test mission.
+            if flying:
+                self._recover()
+            detail = str(answer.get("detail", ""))[:300]
+            return finish(Status.BLOCKED, f"the fault was refused: {detail}", not_run)
         injected_at = self.clock()
         self.log(f"  fault '{fault.kind}' injected for {fault.duration_s:g} s")
         labelled = False

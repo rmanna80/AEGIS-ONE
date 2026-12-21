@@ -894,7 +894,10 @@ def create_app(
                 "fault", {"kind": request.kind, "duration_s": request.duration_s}
             )
         security.outcome("fault_injection", request.kind)
-        return {"injected": request.kind, "active": faults.active()}
+        return {
+            "injected": request.kind,
+            "active": faults.active() + [{"kind": kind} for kind in autopilot_failures],
+        }
 
     @app.delete("/api/faults")
     async def clear_faults(_: MissionExecutor = operator) -> dict[str, Any]:

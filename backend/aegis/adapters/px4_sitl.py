@@ -61,13 +61,17 @@ log = logging.getLogger(__name__)
 # the same numbers (4001 is "Generic Quadcopter" on a real Pixhawk, and
 # "gz_x500" in SITL). Each entry therefore also lists *evidence parameters* that
 # only exist in POSIX simulation builds of PX4:
-#   SIM_BAT_ENABLE - battery simulator, selected by COMMON_SIMULATION, which
-#                    Kconfig restricts to PLATFORM_POSIX
+#   SIM_BAT_DRAIN  - battery simulator, selected by COMMON_SIMULATION, which
+#                    Kconfig restricts to PLATFORM_POSIX (PX4 v1.17 and v1.18; v1.18
+#                    removed SIM_BAT_ENABLE, which AEGIS used before December 2026)
 #   SIM_GZ_EN      - Gazebo bridge module; set to 1 by the gz airframes
 # A parameter that does not exist cannot be read, so hardware firmware fails
-# the check. ``None`` means "must exist"; a number means "must equal".
+# the check. ``None`` means "must exist" (of any type); a number means "must equal".
+# Known gap: PX4 builds for Linux flight boards (Navio2, BeagleBone Blue, Raspberry Pi)
+# also include COMMON_SIMULATION, so on such a board set to airframe 10040 the SIH entry
+# would pass. Recorded under hazard H-3.
 Evidence = tuple[tuple[str, int | None], ...]
-_POSIX_SIM: Evidence = (("SIM_BAT_ENABLE", None),)
+_POSIX_SIM: Evidence = (("SIM_BAT_DRAIN", None),)
 _GAZEBO: Evidence = (*_POSIX_SIM, ("SIM_GZ_EN", 1))
 DEFAULT_SIM_AIRFRAMES: dict[int, tuple[str, Evidence]] = {
     10040: ("sih_quadx", _POSIX_SIM),
@@ -406,6 +410,14 @@ class PX4SITLAdapter:
         value = await asyncio.wait_for(self._system.param.get_param_int(name), timeout=5.0)
         return int(value)
 
+    async def _read_any(self, name: str) -> float:
+        """Read a parameter of either type (only its existence is evidence)."""
+        try:
+            return float(await self._read_int(name))
+        except Exception:
+            value = await asyncio.wait_for(self._system.param.get_param_float(name), timeout=5.0)
+            return float(value)
+
     def _refuse(self, error: str) -> None:
         self._attested_airframe = None
         # The autopilot answered and did not prove it is a simulator: from here on its
@@ -444,7 +456,9 @@ class PX4SITLAdapter:
 
         for param, required in evidence:
             try:
-                value = await self._read_int(param)
+                value = (
+                    await self._read_any(param) if required is None else await self._read_int(param)
+                )
             except Exception:
                 self._refuse(
                     f"SYS_AUTOSTART={autostart} looks like '{name}', but the simulation-only "

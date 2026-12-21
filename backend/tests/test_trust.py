@@ -80,6 +80,7 @@ class ScriptedBackend:
         self.posted: list[str] = []
         self.extra_alerts: list[str] = []
         self.restarts = 0
+        self.refuse_fault: str | None = None
 
     def sleep(self, seconds: float) -> None:
         self.now += seconds
@@ -107,6 +108,8 @@ class ScriptedBackend:
             self.phase, self.armed = "active", True
             return {"accepted": True, "status": {"message": ""}}
         if path == "/api/faults":
+            if self.refuse_fault is not None:
+                return {"http_error": 409, "detail": self.refuse_fault}
             self.fault_at, self.fault_s = self.now, float(body["duration_s"])
             return {}
         if path == "/api/vehicle/return":
@@ -228,6 +231,17 @@ def test_the_runner_refuses_an_environment_that_does_not_fit(
     assert result.status is Status.BLOCKED and expected in result.status_reason
     assert all(c.status is Status.NOT_RUN for c in result.criteria)
     assert backend.posted == []  # nothing was commanded and no fault was injected
+
+
+def test_a_refused_fault_is_blocked_and_the_vehicle_is_brought_home() -> None:
+    """For example PX4 v1.17's built-in simulator does not apply a GNSS failure. The run
+    must not crash and leave the vehicle flying the test mission."""
+    backend = ScriptedBackend()
+    backend.refuse_fault = "No component acknowledged the failure injection"
+    result = run(backend)
+    assert result.status is Status.BLOCKED and "acknowledged" in result.status_reason
+    assert backend.posted[-1] == "/api/vehicle/return" and not backend.armed
+    assert all(c.status is Status.NOT_RUN for c in result.criteria)
 
 
 def test_blocked_when_fault_injection_is_off() -> None:

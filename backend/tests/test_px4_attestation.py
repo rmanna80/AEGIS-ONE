@@ -8,8 +8,8 @@ import pytest
 
 from aegis.adapters.px4_sitl import PX4SITLAdapter
 
-SIH = {"SYS_AUTOSTART": 10040, "SIM_BAT_ENABLE": 1}
-GAZEBO = {"SYS_AUTOSTART": 4001, "SIM_BAT_ENABLE": 1, "SIM_GZ_EN": 1}
+SIH: dict[str, int | float] = {"SYS_AUTOSTART": 10040, "SIM_BAT_DRAIN": 60.0}
+GAZEBO: dict[str, int | float] = {"SYS_AUTOSTART": 4001, "SIM_BAT_DRAIN": 60.0, "SIM_GZ_EN": 1}
 GAZEBO_CAMERA = {**GAZEBO, "SYS_AUTOSTART": 4010}
 # A real Pixhawk with PX4's "Generic Quadcopter" airframe: same number as gz_x500,
 # and no simulation modules in the firmware.
@@ -19,7 +19,7 @@ REAL_GENERIC_QUAD = {"SYS_AUTOSTART": 4001}
 class FakeAutopilot:
     """Parameter server stub. ``params`` can be swapped to model a restart."""
 
-    def __init__(self, params: dict[str, int]) -> None:
+    def __init__(self, params: dict[str, int | float]) -> None:
         self.params = params
         self.fail_next = 0
 
@@ -29,10 +29,17 @@ class FakeAutopilot:
             raise TimeoutError
         if name not in self.params:
             raise TimeoutError  # PX4 does not answer for unknown parameters
+        if isinstance(self.params[name], float):
+            raise ValueError("WRONG_TYPE")  # MAVSDK refuses a float read as an int
+        return int(self.params[name])
+
+    async def get_param_float(self, name: str) -> float:
+        if name not in self.params or not isinstance(self.params[name], float):
+            raise TimeoutError
         return self.params[name]
 
 
-def adapter_for(params: dict[str, int]) -> tuple[PX4SITLAdapter, FakeAutopilot]:
+def adapter_for(params: dict[str, int | float]) -> tuple[PX4SITLAdapter, FakeAutopilot]:
     autopilot = FakeAutopilot(dict(params))
     adapter = PX4SITLAdapter()
     adapter._system = SimpleNamespace(param=autopilot)
@@ -67,7 +74,7 @@ async def test_gazebo_airframe_without_gazebo_bridge_enabled_is_refused() -> Non
 
 
 async def test_unknown_airframe_is_refused() -> None:
-    adapter, _ = adapter_for({"SYS_AUTOSTART": 6001, "SIM_BAT_ENABLE": 1})
+    adapter, _ = adapter_for({"SYS_AUTOSTART": 6001, "SIM_BAT_DRAIN": 60.0})
     await adapter._attest_simulator()
     assert not adapter.attested
     assert "SYS_AUTOSTART=6001" in (adapter.attestation_error or "")
@@ -204,3 +211,17 @@ async def test_battery_rate_is_requested_once_after_attestation(
     with pytest.raises(asyncio.CancelledError):
         await adapter._keep_attested()
     assert rates == [px4_sitl.BATTERY_RATE_HZ]
+
+
+async def test_v1_17_and_v1_18_simulators_are_both_attested() -> None:
+    """PX4 v1.18 removed SIM_BAT_ENABLE; found when AEGIS refused v1.18.0 SITL as
+    'may be real hardware' (2026-12-21). SIM_BAT_DRAIN exists in both versions."""
+    v1_17 = {"SYS_AUTOSTART": 10040, "SIM_BAT_ENABLE": 1, "SIM_BAT_DRAIN": 60.0}
+    v1_18 = {"SYS_AUTOSTART": 10040, "SIM_BAT_DRAIN": 60.0}
+    for params in (v1_17, v1_18):
+        adapter, _ = adapter_for(params)
+        await adapter._attest_simulator()
+        assert adapter.attested, adapter.attestation_error
+    adapter, _ = adapter_for({"SYS_AUTOSTART": 10040, "SIM_BAT_ENABLE": 1})
+    await adapter._attest_simulator()
+    assert not adapter.attested  # the old parameter alone is no longer accepted
