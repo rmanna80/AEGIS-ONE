@@ -177,6 +177,21 @@ def test_off_route_only_counts_while_flying_the_mission() -> None:
     assert "mission.off_route" not in idle.raised()
 
 
+def test_a_home_reset_on_the_ground_is_not_a_position_jump() -> None:
+    """Found by autopilot-gnss-loss on PX4 v1.18: after a GNSS-loss flight the old home
+    altitude was 6.8 m off; PX4 reset home when it armed for the next flight, and the
+    height-above-home step was reported as a jump."""
+    ground = Flight()
+    ground.fly(2.0, speed=0.0, in_air=False, relative_altitude_m=-6.8)
+    ground.fly(1.0, speed=0.0, in_air=False, relative_altitude_m=0.0)  # home reset at arming
+    ground.fly(2.0, speed=0.0, relative_altitude_m=0.2)  # airborne
+    assert "nav.position_jump" not in ground.raised()
+    airborne = Flight()
+    airborne.fly(2.0, relative_altitude_m=10.0)
+    airborne.fly(1.0, relative_altitude_m=17.0)  # the same step in flight is flagged
+    assert "nav.position_jump" in airborne.raised()
+
+
 def test_mode_change_is_unexpected_only_without_an_operator_command() -> None:
     outside = Flight()
     outside.fly(2.0)

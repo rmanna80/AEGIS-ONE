@@ -196,9 +196,15 @@ class AnomalyMonitor:
         else:
             self._last_change_wall = now
 
-        # --- position against velocity
+        # --- position against velocity, airborne only. On the ground PX4 resets home when
+        # it arms, which steps the height above home (by 6.8 m once, after a GNSS-loss
+        # flight had left the old home altitude wrong: found by the autopilot-gnss-loss
+        # scenario on PX4 v1.18). That is bookkeeping, not motion, so each flight starts
+        # with an empty history.
         p, v = state.position_enu_m, state.velocity_ned_m_s
-        if p is not None and v is not None:
+        if not state.in_air:
+            self._samples.clear()
+        elif p is not None and v is not None:
             t = clock if clock is not None else state.received_at_unix_s
             if self._samples and t <= self._samples[-1].t:
                 pass  # no new time step (stalled clock): nothing to integrate
