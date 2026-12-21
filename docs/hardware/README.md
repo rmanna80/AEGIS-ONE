@@ -193,8 +193,8 @@ integration. Before a physical flight controller is even connected for monitorin
 | Commands impossible against a non-simulator | Implemented, unit-tested. Never exercised against real hardware |
 | Read-only monitoring mode | Implemented. Never exercised against real hardware |
 | Data labelled `physical` and visibly different in the UI | Implemented, unit-tested |
-| MAVSDK control port closed to other computers | **Done on the owner's Pi, checked from a second computer.** The server cannot be bound to localhost; `scripts/lock_mavsdk_port.sh` adds a firewall rule. Lost on reboot unless `deploy/aegis-firewall.service` is installed |
-| MAVLink 2 message signing | **Not possible with PX4 v1.17** (no signing in its MAVLink module) |
+| MAVSDK control port closed to other computers | **Two layers.** Since December 2026 AEGIS starts the server on 127.0.0.1 (mavsdk-grpc 4.6.0's server supports it; checked in SITL on x86, not yet on the Pi, which needs a reinstall to get 4.6). The firewall rule from `scripts/lock_mavsdk_port.sh` was checked from a second computer on the Pi; lost on reboot unless `deploy/aegis-firewall.service` is installed |
+| MAVLink 2 message signing | **Not possible with PX4 v1.17** (no signing in its MAVLink module). PX4 v1.18 has standard signing; the bundled MAVSDK server cannot sign yet |
 | Serial (UART) connection configuration and documentation | **Not done** (UDP only so far) |
 | Bench procedure with propellers removed | **Not written** |
 | Physical camera adapter | USB webcam adapter (bench only), run on the owner's Pi 5 with a real webcam |

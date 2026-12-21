@@ -31,6 +31,8 @@ No drone hardware is needed. No physical-flight code path exists in this release
 | Geofence: checked before upload, uploaded to PX4, monitored during flight | Verified (pre-flight + monitor); PX4 breach action not yet exercised |
 | Operator intervention: hold / return / land, token-gated | Verified against PX4 SITL |
 | Unreachable-waypoint detection (leg timeout, then hold) | Verified |
+| PX4's own failsafes are shown and never overridden (no automatic Hold while PX4 is in Land or Return; mission marked `interrupted`) | Verified against PX4 SITL with PX4's failure injection (TRUST `autopilot` suite: 3 of 3) |
+| Cross-check of AEGIS's recording against PX4's own flight log (ULog) | Verified on SITL logs |
 | Advisory alerts: link loss, stale data, battery, GNSS, estimator, geofence | Unit-tested with injected faults |
 | Flight recording (JSONL) and replay, re-labelled as `replayed` | Verified |
 | 3D dashboard: drone pose, trajectory, route, geofence, obstacles, 5 camera modes, charts | Verified in a browser |
@@ -56,12 +58,14 @@ No drone hardware is needed. No physical-flight code path exists in this release
 | Automatic Hold when two airborne vehicles get too close | Unit-tested; **not triggered in a live flight** |
 | Telemetry anomaly detection (8 checks, advisory) and fault injection to test it | Verified live against PX4 SITL (Demo 6: 8 of 8 criteria) |
 | Command audit log with hash chain, failed-login and remote-command alerts, posture check | Verified (Demo 6 and unit tests) |
+| MAVSDK control port kept on 127.0.0.1, with the real listening addresses shown | Verified on x86 SITL; not yet on the Pi |
 | Raspberry Pi as companion computer (setup script, MAVLink link to another machine, device health alerts, benchmark) | Flown on the owner's Pi 5 with the simulator on a PC (Demo 1: 5 of 5) |
 | Thermal imagery rendered by Gazebo, replay of thermal or fleet sessions, fleets under Gazebo | Not built |
 | ROS 2 Jazzy bridge, LiDAR | Not started |
 
 "Verified" means it was executed and observed; the commands and results are in
-[docs/testing/README.md](docs/testing/README.md).
+[docs/testing/README.md](docs/testing/README.md). What was researched on the web, what
+AEGIS took from it and what it deliberately did not: [docs/RESEARCH.md](docs/RESEARCH.md).
 
 ### About the simulator
 
@@ -296,6 +300,10 @@ python scripts/incident_tool.py verify data/sample/incident_link_loss
 AEGIS_MODE=replay AEGIS_REPLAY_FILE=data/sample/incident_link_loss/events.jsonl bash scripts/run_backend.sh
 ```
 
+A recording can also be checked against PX4's own flight log of the same flight
+(`python scripts/ulog_check.py`): positions, arming and mode changes, on the autopilot's
+clock.
+
 Packages are signed with this computer's own key (`python scripts/device_key.py` shows its
 fingerprint). Playback shows what was recorded; it is not a re-run of the software.
 Verification shows the files are unchanged and which device signed them, not that the
@@ -309,10 +317,12 @@ bash scripts/run_px4.sh sih                                      # terminal 1
 AEGIS_FAULT_INJECTION=true bash scripts/run_backend.sh           # terminal 2
 python scripts/trust_run.py --token <token> trust/scenarios/link_loss_detection.json
 python scripts/trust_suite.py --token <token> trust/suites/core.json   # all five, 3 runs each
+python scripts/trust_suite.py --token <token> trust/suites/autopilot.json   # PX4 failure injection
 ```
 
-Five scenarios: link loss, frozen data, GNSS loss, delayed data, and a crash of AEGIS's own
-MAVLink bridge process. Each flies the demo mission, injects one fault, and gives every
+Six scenarios: link loss, frozen data, GNSS loss, delayed data, a crash of AEGIS's own
+MAVLink bridge process, and an empty battery injected into the simulated autopilot itself
+(PX4's own failsafe lands; AEGIS must report it and send nothing). Each flies the demo mission, injects one fault, and gives every
 criterion PASS, FAIL or INCONCLUSIVE with the measurement. One failed criterion fails the
 scenario; a suite reports how many runs each criterion passed and the spread of each
 timing; there is no overall score. These are tests written and run by the developers on a
@@ -378,6 +388,7 @@ backend/aegis/          Python package
   safety.py             advisory monitors and alert tracking
   interfaces.py         hardware-abstraction protocols
   adapters/px4_sitl.py  PX4 SITL adapter (telemetry + mission executor)
+  adapters/mavsdk_bridge.py  starts the MAVSDK server on 127.0.0.1
   recording.py          flight recorder and replay adapter
   hub.py                sample -> monitor -> record -> broadcast loop
   api.py                FastAPI REST + WebSocket
@@ -388,7 +399,7 @@ backend/aegis/          Python package
   hardware.py           interface inventory and operation classes
   identity.py           this device's signing key
   assurance.py          requirements, hazards, traceability
-  replay/               session manifest, incident packages, timeline (AEGIS REPLAY)
+  replay/               session manifest, incident packages, timeline, ULog cross-check (AEGIS REPLAY)
   trust/                scenario contracts and runner (AEGIS TRUST)
 trust/scenarios/ suites/   scenario and suite files
 assurance/              requirements and hazards
@@ -399,7 +410,7 @@ simulation/scenarios/   environment + demo mission (single source of truth)
 simulation/gazebo/      generated Gazebo world
 scripts/                setup, launch, demo and generator scripts
 data/sample/            a recorded SITL flight, a sample incident package, sample TRUST results
-docs/                   assessment, architecture, hardware, replay, trust, simulation, safety, testing, roadmap
+docs/                   assessment, architecture, hardware, replay, trust, simulation, safety, testing, roadmap, research notes
 ```
 
 This is flatter than the structure suggested in the brief: directories are added when their
@@ -411,7 +422,9 @@ first real code lands, rather than created empty. The reasoning is in
 - AEGIS never commands actuators. It uses PX4's own mission, hold, return and land modes, so the
   flight controller's failsafes always remain in charge.
 - AEGIS monitors raise alerts. The one automatic action is asking PX4 to Hold when the route
-  ahead is blocked or depth sensing is lost; resuming is always the operator's decision.
+  ahead is blocked, depth sensing is lost, two vehicles get too close or a waypoint is not
+  reached, and only while PX4 is flying AEGIS's mission: never during one of PX4's own
+  failsafes. Resuming is always the operator's decision.
 - Commands are refused unless the autopilot reports a known simulation airframe.
 - Passing simulation tests is not evidence of flight readiness.
 

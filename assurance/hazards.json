@@ -73,7 +73,7 @@
         "R-SEC-1",
         "R-SEC-4"
       ],
-      "residual": "OPEN: the MAVSDK control port listens on every interface and cannot be restricted by the software. scripts/lock_mavsdk_port.sh blocks it: checked from a second computer on the owner's network (2026-11-14: reachable before the rule, timed out after). The rule is lost on reboot unless deploy/aegis-firewall.service is installed. MAVLink itself is unsigned (PX4 v1.17 has no signing), so anything on the network can still send MAVLink to the autopilot's own ports."
+      "residual": "OPEN, reduced in December 2026. The MAVSDK control port is now started on 127.0.0.1 when the bundled server supports --grpc-bind-address (mavsdk-grpc 4.6.0 does, x86-64 and aarch64). Measured in SITL on x86 (2026-12-21): the posture read 127.0.0.1:50051 only (0.0.0.0:50051 before the change); a connection to 50051 on the machine's network address was refused, on 127.0.0.1 accepted; with two vehicles both ports (50051, 50052) were on 127.0.0.1. Not yet checked on the owner's Pi, where an older install keeps listening on all interfaces until it is reinstalled. scripts/lock_mavsdk_port.sh remains as a second layer (checked from a second computer on 2026-11-14; lost on reboot unless deploy/aegis-firewall.service is installed). MAVLink itself is unsigned (PX4 v1.17 has no signing; v1.18 has it but the bundled MAVSDK server cannot sign), so anything on the network can still send MAVLink to the autopilot's own ports."
     },
     {
       "id": "H-6",
