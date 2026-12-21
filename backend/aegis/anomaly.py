@@ -37,6 +37,7 @@ class AnomalyLimits:
     battery_window_s: float = 5.0
     off_route_m: float = 15.0
     command_grace_s: float = 6.0
+    failsafe_message_s: float = 10.0  # a failsafe announced this recently explains a mode change
     latch_s: float = 15.0  # an alert stays up this long after its last detection
 
 
@@ -67,6 +68,8 @@ DETECTORS = {
     "mission.off_route": "The vehicle is far from the route of the mission it is flying.",
     "control.unexpected_mode": "The flight mode left the mission without a command from "
     "this operator or a normal end of mission.",
+    "control.autopilot_failsafe": "The flight mode left the mission because the autopilot "
+    "announced one of its own failsafes; the autopilot is in charge.",
     "control.unexpected_arm": "The vehicle armed without a mission from this operator.",
 }
 
@@ -111,6 +114,20 @@ class AnomalyMonitor:
         """Whether AEGIS (the operator, or its own Hold) commanded this vehicle just now."""
         last = getattr(self.hub.source, "last_command_at", None)
         return last is not None and now - last <= grace_s
+
+    def _recent_failsafe_message(self, within_s: float) -> str | None:
+        """The text of a failsafe the autopilot announced in the last `within_s` seconds.
+
+        Matches PX4's status texts that contain "failsafe" (v1.17: "Failsafe activated:
+        entering Hold for 5 seconds", "Failsafe activated"). Wording can change between
+        autopilot versions; without such a message the change stays unexplained."""
+        cutoff = time.time() - within_s
+        for message in reversed(list(getattr(self.hub.source, "messages", ()))):
+            if message.received_at_unix_s < cutoff:
+                break
+            if "failsafe" in message.text.lower():
+                return str(message.text)
+        return None
 
     def findings(self) -> list[Finding]:
         """Hub check: examine the newest state, return the alerts currently up."""
@@ -273,13 +290,25 @@ class AnomalyMonitor:
             and mode not in _EXPECTED_AFTER_MISSION
             and not self._commanded_recently(now, limits.command_grace_s)
         ):
-            self._raise(
-                "control.unexpected_mode",
-                Severity.CRITICAL,
-                f"The flight mode changed from {self._prev_mode} to {mode} without a command "
-                "from this operator. Something else may be commanding the vehicle.",
-                now,
-            )
+            announced = self._recent_failsafe_message(limits.failsafe_message_s)
+            if announced is not None:
+                # PX4 said it was acting on a failsafe: the change is explained, and the
+                # operator needs that, not a suggestion that someone else is in control.
+                self._raise(
+                    "control.autopilot_failsafe",
+                    Severity.CRITICAL,
+                    f"The autopilot left the mission for {mode} on its own failsafe "
+                    f'("{announced}"). The autopilot is in charge; AEGIS sends no commands.',
+                    now,
+                )
+            else:
+                self._raise(
+                    "control.unexpected_mode",
+                    Severity.CRITICAL,
+                    f"The flight mode changed from {self._prev_mode} to {mode} without a "
+                    "command from this operator. Something else may be commanding the vehicle.",
+                    now,
+                )
         if (
             self._prev_armed is False
             and state.armed is True

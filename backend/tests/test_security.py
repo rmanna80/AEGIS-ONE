@@ -195,6 +195,35 @@ def test_mode_change_is_unexpected_only_without_an_operator_command() -> None:
     assert "control.unexpected_mode" not in normal_end.raised()
 
 
+def test_a_mode_change_announced_as_a_failsafe_is_attributed_to_the_autopilot() -> None:
+    """Found by the autopilot-battery-failsafe scenario: PX4's battery failsafe first
+    holds for 5 s, and AEGIS reported "something else may be commanding the vehicle".
+    PX4 had announced the failsafe a moment before, so the change is explained."""
+    from aegis.contracts import AutopilotMessage, Provenance
+
+    def announced(text: str) -> Flight:
+        flight = Flight()
+        flight.fly(2.0)
+        flight.vehicle.messages = [  # type: ignore[attr-defined]
+            AutopilotMessage(
+                vehicle_id="test-1",
+                provenance=Provenance.SIMULATED,
+                level="CRITICAL",
+                text=text,
+                received_at_unix_s=time.time(),
+            )
+        ]
+        flight.fly(0.5, flight_mode="HOLD")
+        return flight
+
+    failsafe = announced("Failsafe activated: entering Hold for 5 seconds")
+    assert "control.autopilot_failsafe" in failsafe.raised()
+    assert "control.unexpected_mode" not in failsafe.raised()
+    other = announced("Low battery")  # not an announcement of a failsafe
+    assert "control.unexpected_mode" in other.raised()
+    assert "control.autopilot_failsafe" not in other.raised()
+
+
 def test_alerts_latch_then_clear_and_the_monitor_cannot_command() -> None:
     flight = Flight()
     flight.fly(5.0)

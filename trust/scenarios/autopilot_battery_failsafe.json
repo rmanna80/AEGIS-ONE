@@ -21,7 +21,7 @@
     "duration_s": 60.0,
     "inject_when": "flying_mission"
   },
-  "expected_behaviour": "PX4's battery simulator reports an empty battery. A critical battery alert appears within 3 s. PX4's own failsafe switches to Land within 10 s (it waits a few seconds before acting) and lands. AEGIS marks the mission interrupted and sends the vehicle no command while the failure is in force. The incident is packaged, verifies and is complete. After the test the vehicle is on the ground and disarmed.",
+  "expected_behaviour": "PX4's battery simulator reports an empty battery. A critical battery alert appears within 3 s. PX4 announces its failsafe, holds for a few seconds and then lands; AEGIS shows Land within 10 s and attributes the mode change to the autopilot's failsafe (control.autopilot_failsafe), not to an unknown controller. AEGIS marks the mission interrupted and sends the vehicle no command while the failure is in force. The incident is packaged, verifies and is complete. After the test the vehicle is on the ground and disarmed.",
   "criteria": [
     {
       "id": "C1",
@@ -87,6 +87,13 @@
       "id": "C10",
       "description": "After the test the vehicle is on the ground and disarmed",
       "measure": "vehicle_recovered"
+    },
+    {
+      "id": "C11",
+      "description": "The operator is told the autopilot's own failsafe took over (not that someone else is commanding)",
+      "measure": "alert_raised_within_s",
+      "code": "control.autopilot_failsafe",
+      "max_s": 10.0
     }
   ],
   "random_seed": null,

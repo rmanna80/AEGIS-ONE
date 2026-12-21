@@ -126,11 +126,15 @@
     {
       "id": "R-BAT-1",
       "safety_critical": true,
-      "statement": "A critical battery reported by the autopilot is alerted within 3 s, and the autopilot's own failsafe response (its flight mode) is shown.",
+      "statement": "A critical battery reported by the autopilot is alerted within 3 s, and the autopilot's own failsafe response is shown and attributed to the autopilot.",
       "verified_by": [
         {
           "kind": "unit_test",
           "ref": "backend/tests/test_safety.py::test_battery_thresholds"
+        },
+        {
+          "kind": "unit_test",
+          "ref": "backend/tests/test_security.py::test_a_mode_change_announced_as_a_failsafe_is_attributed_to_the_autopilot"
         },
         {
           "kind": "scenario",
@@ -141,6 +145,11 @@
           "kind": "scenario",
           "ref": "autopilot-battery-failsafe",
           "criterion": "C3"
+        },
+        {
+          "kind": "scenario",
+          "ref": "autopilot-battery-failsafe",
+          "criterion": "C11"
         }
       ]
     },
@@ -439,6 +448,11 @@
           "kind": "scenario",
           "ref": "bridge-crash-recovery",
           "criterion": "C11"
+        },
+        {
+          "kind": "scenario",
+          "ref": "autopilot-battery-failsafe",
+          "criterion": "C9"
         }
       ]
     },
